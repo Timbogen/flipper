@@ -1,0 +1,26 @@
+#!/bin/sh
+# Checks for updates a minute after boot and then every 6 hours. Once one is
+# installed, restarts as soon as the game has been idle for 2 minutes.
+loop() {
+	sleep 60
+	n=0
+	while true; do
+		if [ $((n % 360)) -eq 0 ] && [ ! -e /run/flipper-reboot-pending ] &&
+		   [ "$(flipper-settings AUTO_UPDATE)" != off ]; then
+			/usr/sbin/flipper-update >/dev/null 2>&1
+		fi
+		n=$((n + 1))
+		if [ -e /run/flipper-reboot-pending ]; then
+			idle=0
+			while [ "$(cat /run/flipper-state 2>/dev/null)" != playing ]; do
+				idle=$((idle + 5))
+				[ $idle -ge 120 ] && reboot
+				sleep 5
+			done
+		fi
+		sleep 60
+	done
+}
+case "$1" in
+start) loop </dev/null >/dev/null 2>&1 & ;;
+esac

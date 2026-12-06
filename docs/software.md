@@ -1,0 +1,66 @@
+# Software: the flipper's Linux image
+
+The Pi runs a small Linux system made only for the game (built with Buildroot,
+in `os/`). It boots straight into the game in a few seconds, its system files
+are read-only (pulling the plug is the normal way to switch it off), and it
+updates itself from GitHub releases.
+
+## First setup (once)
+
+1. Download `flipper-vX.Y.Z.img.xz` from the latest
+   [release](https://github.com/Timbogen/flipper/releases).
+2. In **Raspberry Pi Imager**: *Choose Device* → Raspberry Pi 4, *Choose OS* →
+   **Use custom** → the downloaded file, *Choose Storage* → the SD card.
+   When it asks about OS customisation, choose **No** (the image ignores it).
+3. Take the card out and put it back in: a drive called **bootfs** appears.
+   Open `settings.txt` on it (TextEdit is fine, it is plain text) and fill in
+   `WIFI_SSID` and `WIFI_PASSWORD`: your Wi-Fi, between the quotes.
+4. Eject the card, put it in the Pi, plug in power. The game appears after
+   about 10 seconds.
+
+`settings.txt` stays on the card; change it the same way whenever needed.
+
+## Buttons
+
+| Button | Pin | GPIO |
+|---|---|---|
+| Left flipper | 31 | 6 |
+| Right flipper | 33 | 13 |
+| Start | 35 | 19 |
+| Launch | 37 | 26 |
+| Ground (the other tab of every button) | 39 | GND |
+
+Every button has two tabs: one goes to its own pin, the other to ground. The
+five plugs sit side by side in one row.
+
+## Updates
+
+- The flipper checks GitHub a minute after switching on and every 6 hours.
+- A new version is downloaded and written to the *other* half of the SD card
+  while the game keeps running. The flipper restarts into it once nobody has
+  played for 2 minutes.
+- If the new version does not start the game properly, the flipper goes back
+  to the previous version by itself.
+- `AUTO_UPDATE="off"` in `settings.txt` turns this off.
+
+## For Claude: development notes
+
+- `os/build.sh [version]`: builds `os/output/flipper-<version>.img.xz` and
+  `.raucb` in Docker (Buildroot 2026.11, arm64 host, internal toolchain).
+  First build about an hour; afterwards a few minutes.
+- `os/release.sh vX.Y.Z`: tags and pushes; GitHub Actions
+  (`.github/workflows/release.yml`) builds the image and publishes the release
+  (1-2 hours). Releases are fully automatic from there.
+- Update signing: `os/keys/cert.pem` (public, in git) and `os/keys/key.pem`
+  (private, not in git; also stored as the `RAUC_KEY` secret on GitHub).
+  **`key.pem` must be kept**: without it no update can be installed on an
+  existing flipper and its SD card has to be written again.
+- SSH: `ssh root@flipper.local` with the key in `os/keys/authorized_keys`.
+  Logs: `logread`, `/tmp/flipper.log`. Update by hand: `flipper-update --force`.
+  Slot state: `rauc status`.
+- Layout: partition 1 boot (FAT, firmware, U-Boot, `settings.txt`,
+  `uboot.env`), 2 and 3 system slots A and B (ext4, read-only), 4 data (ext4:
+  high score, SSH host keys, downloads).
+- Boot: firmware → U-Boot (`board/flipper/boot.cmd` picks the slot, 3 tries
+  each) → kernel from the slot. `flipper-health` marks the slot good once the
+  game has run for 20 s.

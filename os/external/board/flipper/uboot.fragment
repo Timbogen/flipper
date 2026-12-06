@@ -1,0 +1,3 @@
+# Boot straight away, no countdown
+CONFIG_BOOTDELAY=-2
+CONFIG_CMD_SETEXPR=y

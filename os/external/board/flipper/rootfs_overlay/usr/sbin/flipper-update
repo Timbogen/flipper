@@ -1,0 +1,55 @@
+#!/bin/sh
+# Looks for a newer release on GitHub and installs it into the slot that is not
+# running. The reboot happens later, when nobody is playing (see S96update).
+#   flipper-update          check once, install if newer
+#   flipper-update --force  install the latest release even if it is not newer
+REPO=Timbogen/flipper
+PENDING=/data/flipper/pending-slot
+BUNDLE=/data/update.raucb
+log() { logger -t flipper-update "$*"; echo "$*"; }
+
+# HTTPS needs the right time; the Pi has no clock battery, so wait for NTP
+i=0
+while [ "$(date +%Y)" -lt 2025 ] && [ $i -lt 60 ]; do sleep 5; i=$((i + 1)); done
+
+current=$(cat /etc/flipper-version)
+token=$(flipper-settings GITHUB_TOKEN)
+auth=""
+[ -n "$token" ] && auth="Authorization: Bearer $token"
+
+api() { curl -fsSL --max-time 60 ${auth:+-H "$auth"} -H "Accept: application/vnd.github+json" "$@"; }
+
+json=$(api "https://api.github.com/repos/$REPO/releases/latest") || { log "cannot reach GitHub"; exit 1; }
+tag=$(echo "$json" | jq -r .tag_name)
+url=$(echo "$json" | jq -r '[.assets[] | select(.name | endswith(".raucb"))][0].url')
+[ -n "$tag" ] && [ "$tag" != null ] || { log "no release found"; exit 1; }
+
+# Version tags look like v1.2.3; compare them number by number
+newer=$(awk -v a="$current" -v b="$tag" 'BEGIN {
+	gsub(/^v/, "", a); gsub(/^v/, "", b); n = split(a, x, "."); m = split(b, y, ".")
+	for (i = 1; i <= (n > m ? n : m); i++) { if (y[i] + 0 > x[i] + 0) { print 1; exit } if (y[i] + 0 < x[i] + 0) exit }
+}')
+if [ "$1" != "--force" ] && [ "$newer" != 1 ] && [ "$current" != dev ]; then
+	exit 0
+fi
+[ "$url" != null ] || { log "release $tag has no update bundle"; exit 1; }
+
+log "downloading $tag (running $current)"
+rm -f $BUNDLE $BUNDLE.part
+curl -fSL --max-time 1800 --retry 3 ${auth:+-H "$auth"} -H "Accept: application/octet-stream" -o $BUNDLE.part "$url" ||
+	{ log "download failed"; rm -f $BUNDLE.part; exit 1; }
+mv $BUNDLE.part $BUNDLE
+
+log "installing $tag"
+if rauc install $BUNDLE; then
+	rm -f $BUNDLE
+	slot=$(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline)
+	[ "$slot" = A ] && echo B > $PENDING || echo A > $PENDING
+	sync
+	touch /run/flipper-reboot-pending
+	log "installed $tag, restarting when nobody is playing"
+else
+	rm -f $BUNDLE
+	log "install of $tag failed"
+	exit 1
+fi

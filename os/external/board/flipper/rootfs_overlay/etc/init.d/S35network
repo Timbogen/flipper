@@ -1,0 +1,32 @@
+#!/bin/sh
+# Wi-Fi from /boot/settings.txt, DHCP on Wi-Fi and Ethernet, network time.
+start() {
+	ssid=$(flipper-settings WIFI_SSID)
+	pass=$(flipper-settings WIFI_PASSWORD)
+	country=$(flipper-settings WIFI_COUNTRY)
+	ip link set lo up
+	if [ -n "$ssid" ]; then
+		conf=/run/wpa_supplicant.conf
+		umask 077
+		{
+			echo "ctrl_interface=/run/wpa_supplicant"
+			echo "country=${country:-DE}"
+			if [ -n "$pass" ]; then
+				wpa_passphrase "$ssid" "$pass" | grep -v '^\s*#psk='
+			else
+				printf 'network={\n\tssid="%s"\n\tkey_mgmt=NONE\n}\n' "$ssid"
+			fi
+		} > $conf
+		wpa_supplicant -B -i wlan0 -c $conf -s
+		udhcpc -i wlan0 -b -S -x hostname:flipper >/dev/null 2>&1
+	fi
+	if ip link show eth0 >/dev/null 2>&1; then
+		ip link set eth0 up
+		udhcpc -i eth0 -b -S -x hostname:flipper >/dev/null 2>&1
+	fi
+	ntpd -p pool.ntp.org
+}
+case "$1" in
+start) start ;;
+stop) killall wpa_supplicant udhcpc ntpd 2>/dev/null ;;
+esac

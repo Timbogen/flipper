@@ -1,0 +1,4 @@
+#!/bin/sh
+case "$1" in
+start) /usr/sbin/flipper-health </dev/null >/dev/null 2>&1 & ;;
+esac

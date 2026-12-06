@@ -1,0 +1,36 @@
+#!/bin/sh
+# After boot: once the game has run for 20 s without restarting, tell RAUC this
+# slot is good. If a freshly installed slot does not get there within 90 s,
+# reboot; after 3 failed tries U-Boot goes back to the previous slot.
+PENDING=/data/flipper/pending-slot
+slot=$(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline)
+pending=$(cat $PENDING 2>/dev/null)
+
+healthy() {
+	pid=$(pidof flipper) || return 1
+	sleep 20
+	[ "$(pidof flipper)" = "$pid" ]
+}
+
+sleep 10
+for i in 1 2 3 4; do
+	if healthy; then
+		rauc status mark-good >/dev/null 2>&1
+		if [ -n "$pending" ]; then
+			rm -f $PENDING
+			logger -t flipper-health "update to slot $slot is good"
+		fi
+		exit 0
+	fi
+	sleep 5
+done
+
+if [ -n "$pending" ] && [ "$pending" = "$slot" ]; then
+	logger -t flipper-health "new slot $slot is not healthy, rebooting"
+	reboot
+elif [ -n "$pending" ]; then
+	# U-Boot already went back: the update failed
+	logger -t flipper-health "update to slot $pending failed, staying on $slot"
+	rm -f $PENDING
+	rauc status mark-bad other >/dev/null 2>&1
+fi

@@ -1,0 +1,19 @@
+# Raspberry Pi firmware settings for the flipper (Pi 4).
+start_file=start4.elf
+fixup_file=fixup4.dat
+arm_64bit=1
+
+# U-Boot picks slot A or B and loads the kernel from it (see boot.cmd)
+kernel=u-boot.bin
+
+# Display: KMS driver; the mode (600x1600) is set on the kernel command line
+dtoverlay=vc4-kms-v3d
+max_framebuffers=1
+disable_overscan=1
+disable_splash=1
+boot_delay=0
+
+# Buttons: GPIO 6, 13, 19, 26 (pins 31, 33, 35, 37; ground on 39). Inputs with pull-ups, pressed = low
+gpio=6,13,19,26=ip,pu
+
+dtparam=audio=off

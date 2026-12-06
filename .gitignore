@@ -1,0 +1,8 @@
+game/flipper
+*.bmp
+cad/build/
+os/keys/key.pem
+os/output/
+os/build.log
+__pycache__/
+docs/*.pdf

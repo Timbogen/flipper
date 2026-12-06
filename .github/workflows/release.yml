@@ -1,0 +1,51 @@
+# Builds the flipper image when a version tag (v1.2.3) is pushed and publishes
+# it as a GitHub release. Flippers with AUTO_UPDATE="on" install it by themselves.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Restore downloads and compiler cache
+        uses: actions/cache@v4
+        with:
+          path: br-cache
+          key: buildroot-${{ hashFiles('os/external/configs/flipper_defconfig') }}-${{ github.run_id }}
+          restore-keys: |
+            buildroot-${{ hashFiles('os/external/configs/flipper_defconfig') }}-
+            buildroot-
+
+      - name: Signing key
+        env:
+          RAUC_KEY: ${{ secrets.RAUC_KEY }}
+        run: |
+          test -n "$RAUC_KEY" || { echo "The RAUC_KEY secret is missing"; exit 1; }
+          printf '%s\n' "$RAUC_KEY" > os/keys/key.pem
+          chmod 644 os/keys/key.pem
+
+      - name: Build
+        env:
+          FLIPPER_CACHE: ${{ github.workspace }}/br-cache
+        run: os/build.sh "${{ github.ref_name }}"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            os/output/flipper-${{ github.ref_name }}.raucb
+            os/output/flipper-${{ github.ref_name }}.img.xz

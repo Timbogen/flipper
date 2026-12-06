@@ -1,0 +1,6 @@
+#!/bin/sh
+# Prints the value of one key from /boot/settings.txt (KEY="value" lines).
+key="$1"
+[ -r /boot/settings.txt ] || exit 0
+sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*//p" /boot/settings.txt | tr -d '\r' | tail -1 |
+	sed 's/[[:space:]]*$//; s/^"\(.*\)"$/\1/'

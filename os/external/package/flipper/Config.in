@@ -1,0 +1,6 @@
+config BR2_PACKAGE_FLIPPER
+	bool "flipper"
+	depends on BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_LIBGPIOD2
+	help
+	  The flipper game (game/ in this repository).

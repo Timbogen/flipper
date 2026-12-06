@@ -1,0 +1,12 @@
+# Flipper settings
+#
+# Edit this file after writing the SD card: it shows up as a drive called
+# "bootfs" on your computer. Keep the quotes. Save as plain text.
+
+# Your Wi-Fi network (needed for updates and for SSH)
+WIFI_SSID=""
+WIFI_PASSWORD=""
+WIFI_COUNTRY="DE"
+
+# Install new versions from GitHub automatically: "on" or "off"
+AUTO_UPDATE="on"

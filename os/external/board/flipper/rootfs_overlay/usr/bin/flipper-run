@@ -1,0 +1,5 @@
+#!/bin/sh
+# Started (and restarted) by init: the game, full screen on the panel.
+export SDL_VIDEODRIVER=kmsdrm
+export HOME=/data/flipper XDG_DATA_HOME=/data/flipper
+exec /usr/bin/flipper --fullscreen --gpio --state-file /run/flipper-state >>/tmp/flipper.log 2>&1
