@@ -22,7 +22,7 @@ mkdir -p os/output && chmod a+rwx os/output
 TTY=""; [ -t 1 ] && TTY="-t"
 docker run --rm $TTY \
 	-v flipper-br:/br -v flipper-out:/out -v "$DL":/dl -v "$PWD":/src \
-	-e FLIPPER_VERSION="$VERSION" -e FLIPPER_KEYS=/src/os/keys -e BR2_DL_DIR=/dl \
+	-e FLIPPER_RELEASE="$VERSION" -e FLIPPER_KEYS=/src/os/keys -e BR2_DL_DIR=/dl \
 	flipper-builder sh -ec '
 		cd /br
 		[ -d buildroot ] || git clone -q --depth 1 -b 2026.11 https://gitlab.com/buildroot.org/buildroot.git
@@ -31,6 +31,6 @@ docker run --rm $TTY \
 		if [ $# -gt 0 ]; then make O=/out "$@"; exit; fi
 		make O=/out flipper-dirclean >/dev/null
 		make O=/out
-		cp /out/images/flipper-$FLIPPER_VERSION.img.xz /out/images/flipper-$FLIPPER_VERSION.raucb /src/os/output/
+		cp /out/images/flipper-$FLIPPER_RELEASE.img.xz /out/images/flipper-$FLIPPER_RELEASE.raucb /src/os/output/
 	' sh "$@"
 ls -la os/output

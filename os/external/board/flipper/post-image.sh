@@ -2,7 +2,7 @@
 # Builds the SD card image and the signed update bundle.
 set -e
 BOARD="$(dirname "$0")"
-VERSION="${FLIPPER_VERSION:-dev}"
+VERSION="${FLIPPER_RELEASE:-dev}"
 cd "$BINARIES_DIR"
 
 # Boot partition: firmware, device trees, U-Boot, boot script, settings file

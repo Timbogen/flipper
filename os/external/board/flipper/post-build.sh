@@ -1,12 +1,12 @@
 #!/bin/sh
 # Runs after all packages are installed into the root file system.
-#   FLIPPER_VERSION  release tag, e.g. v0.1.0 (default: dev)
+#   FLIPPER_RELEASE  release tag, e.g. v0.1.0 (default: dev)
 #   FLIPPER_KEYS     folder with cert.pem (update signing) and authorized_keys (SSH)
 set -e
 TARGET="$1"
 BOARD="$(dirname "$0")"
 
-echo "${FLIPPER_VERSION:-dev}" > "$TARGET/etc/flipper-version"
+echo "${FLIPPER_RELEASE:-dev}" > "$TARGET/etc/flipper-version"
 
 # SSH host keys live on the data partition, so they survive updates
 ln -snf /data/dropbear "$TARGET/etc/dropbear"
