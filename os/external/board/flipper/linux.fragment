@@ -12,3 +12,5 @@ CONFIG_BCM2835_WDT=y
 CONFIG_PANIC_TIMEOUT=5
 # No penguins on the screen
 # CONFIG_LOGO is not set
+# Plain .ko files: simplest for modprobe, the space does not matter
+# CONFIG_MODULE_COMPRESS is not set

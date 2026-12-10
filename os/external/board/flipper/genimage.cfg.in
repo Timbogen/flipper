@@ -10,9 +10,12 @@ image boot.vfat {
 
 image sdcard.img {
 	hdimage {
+		# SD cards are faster and wear less with aligned partitions
+		align = 4M
 	}
 
 	partition boot {
+		offset = 4M
 		partition-type = 0xC
 		bootable = "true"
 		image = "boot.vfat"

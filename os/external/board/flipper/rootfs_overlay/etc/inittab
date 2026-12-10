@@ -10,6 +10,9 @@ null::sysinit:/bin/ln -sf /proc/self/fd/2 /dev/stderr
 ::sysinit:/bin/hostname -F /etc/hostname
 ::sysinit:/etc/init.d/rcS
 
+# Service login on the kernel console (hidden tty3 on the device, serial in tests)
+console::respawn:/sbin/getty -L console 0 vt100
+
 # The game; restarted if it ever exits
 ::respawn:/usr/bin/flipper-run
 

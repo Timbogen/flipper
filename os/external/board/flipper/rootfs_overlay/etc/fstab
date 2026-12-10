@@ -7,6 +7,6 @@ tmpfs		/tmp		tmpfs	mode=1777	0	0
 tmpfs		/run		tmpfs	mode=0755,nosuid,nodev	0	0
 sysfs		/sys		sysfs	defaults	0	0
 # Boot partition: settings.txt and U-Boot's slot counters. "sync" keeps writes short.
-/dev/mmcblk0p1	/boot		vfat	rw,sync,noatime,fmask=0133,dmask=0022	0	0
+LABEL=bootfs	/boot		vfat	rw,sync,noatime,fmask=0133,dmask=0022	0	0
 # Data partition: high score, SSH host keys, downloaded updates
-/dev/mmcblk0p4	/data		ext4	rw,noatime	0	0
+LABEL=data	/data		ext4	rw,noatime	0	0

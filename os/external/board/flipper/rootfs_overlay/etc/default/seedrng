@@ -1,0 +1,2 @@
+# The root file system is read-only: keep the random seed on the data partition
+SEEDRNG_ARGS="-d /data/seedrng"

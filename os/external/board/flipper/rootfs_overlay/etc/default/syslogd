@@ -1,0 +1,2 @@
+# Keep the log in a 256 KB memory buffer (read it with logread)
+SYSLOGD_ARGS="-C256"

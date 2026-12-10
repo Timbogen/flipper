@@ -8,6 +8,9 @@ BOARD="$(dirname "$0")"
 
 echo "${FLIPPER_RELEASE:-dev}" > "$TARGET/etc/flipper-version"
 
+# Mount point for the data partition (git does not keep empty folders)
+mkdir -p "$TARGET/data"
+
 # SSH host keys live on the data partition, so they survive updates
 ln -snf /data/dropbear "$TARGET/etc/dropbear"
 
