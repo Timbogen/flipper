@@ -6,3 +6,8 @@ os/output/
 os/build.log
 __pycache__/
 docs/*.pdf
+
+# Local editor settings and generated design references
+.idea/
+.DS_Store
+/generated_images/
