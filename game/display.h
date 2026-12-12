@@ -213,7 +213,10 @@ static void scoreboard(void) {
     char s[40];
     if (game.extra) text("EXTRA BALL",24,23,5,1);
     else if (live > 1) text("MULTIBALL",24,23,5,1);
-    else text(game.locks ? "LOCK 1 OF 2" : ranks[game.rank],24,23,5,1);
+    else if (game.locks) {
+        snprintf(s,sizeof s,"LOCK %d OF %d",game.locks,LOCK_GOAL);
+        text(s,24,23,5,1);
+    } else text(ranks[game.rank],24,23,5,1);
     snprintf(s,sizeof s,"HI %08d",game.hi);
     text(s,W-24-text_w(s,5),23,5,1);
     snprintf(s,sizeof s,"%08d",game.score);
@@ -254,7 +257,7 @@ static void scoreboard(void) {
     else if (game.frenzy > 0) snprintf(s,sizeof s,"FRENZY  %02d S",(int)ceil(game.frenzy));
     else if (in_lane()) strcpy(s,"HOLD LAUNCH");
     else if (game.save_time > 0) snprintf(s,sizeof s,"BALL SAVE  %d S",(int)ceil(game.save_time));
-    else if (game.locks) strcpy(s,"SCOOP FOR MULTIBALL");
+    else if (game.locks == LOCK_GOAL-1) strcpy(s,"SCOOP FOR MULTIBALL");
     else if (game.remaining) strcpy(s,"MISSION BONUS  20K");
     else if ((int)(game.time/3)%3 == 0) strcpy(s,"SHOOT LEFT SCOOP");
     else strcpy(s,(int)(game.time/3)%3 == 1 ? "LEFT RAMP  PATROL" : "RIGHT RAMP  INTERCEPT");
@@ -276,6 +279,13 @@ static void recharge(int x, int y, double remaining, double duration) {
     rect(x-19,y+3,lround(39*(1-remaining/duration)),4,1);
 }
 
+// A fixed screen pattern reads as gray on the one-bit panel. Apply it
+// before drawing balls and cooldown meters so both remain bright.
+static void dim_insert(int x, int y, int rx, int ry) {
+    for (int j=-ry; j<=ry; j++) for (int i=-rx; i<=rx; i++)
+        if ((i+2*j)%3) pset(x+i,y+j,0);
+}
+
 static void raider(int x, int y) {
     // Curved glass canopy and a spun-metal rim with recessed running lights.
     disc(x,y-7,22,1);
@@ -293,6 +303,7 @@ static void raider(int x, int y) {
     }
     for (int i=-2; i<=2; i++)
         disc(x+16*i,y-1,abs(i)==2 ? 2 : 3,!game.boss_flash);
+    if (game.boss_flash || game.tilt) dim_insert(x,y-6,45,24);
     if (game.boss_flash) recharge(x,y+24,game.boss_flash,RAIDER_COOLDOWN);
     else for (int i=0; i<game.armor; i++)
         rect(x-5+14*i-7*(game.armor-1),y+24,11,7,1);
@@ -335,6 +346,7 @@ static void wormhole(int side) {
             disc(x+cos(a)*r,y+sin(a)*r,ready || running ? 2 : 1,1);
         }
     }
+    if ((!ready && !running) || game.tilt) dim_insert(x,y,19,19);
 }
 
 static void star_inserts(void) {
@@ -373,21 +385,25 @@ static void orbit_lane(int side) {
 static void scoop(void) {
     int x = UNIT*SCOOP_X, y = UNIT*SCOOP_Y;
     int lit = game.scoop_flash>0 || (live>1 && (int)(game.time*4)%2);
-    bool pulling = false;
-    for (int i = 0; i < live; i++) pulling |= balls[i].pull_in > 0;
-    disc(x,y,34,lit && !pulling);
-    bezel(x,y,34,11);
-    if (pulling) {
-        int radius = lround(22*clampd((game.scoop_flash-.25)/PULL_TIME,0,1));
-        if (radius > 1) ring(x,y,radius,1);
+    double pull = 0;
+    for (int i = 0; i < live; i++) pull = fmax(pull,balls[i].pull_in);
+    int radius = lround(UNIT*SCOOP_RADIUS);
+    int meter_y = y+radius+4;
+    disc(x,y,radius,lit && !pull);
+    bezel(x,y,radius,9);
+    if (pull > 0) {
+        int inner = lround((radius-10)*pull/PULL_TIME);
+        if (inner > 1) ring(x,y,inner,1);
     } else text(live>1 ? "JP" : "IN",x-14,y-10,4,!lit);
+    if (game.scoop_flash || game.tilt) dim_insert(x,y,radius,radius);
     if (game.scoop_flash) {
-        recharge(x,y+38,game.scoop_flash,RETURN_TIME);
+        recharge(x,meter_y,game.scoop_flash,SCOOP_COOLDOWN);
         return;
     }
-    for (int i = 0; i < 2; i++) {
-        rect(x-22+24*i,y+38,20,10,1);
-        if (!live || (live==1 && i>=game.locks)) rect(x-19+24*i,y+41,14,4,0);
+    for (int i = 0; i < LOCK_GOAL; i++) {
+        int left = x-5+15*(i-LOCK_GOAL/2);
+        rect(left,meter_y,10,10,1);
+        if (live<=1 && i>=game.locks) rect(left+3,meter_y+3,4,4,0);
     }
 }
 
@@ -401,9 +417,10 @@ static void lower_field(void) {
         int x = UNIT*letters_x[i], y = UNIT*DROP_Y;
         char letter[2] = { "VOID"[i], 0 };
         bool down = game.down[i] && (!game.drops_flash || (int)(game.time*10)%2);
-        if (!down) {
+        if (!down || live > 1 || game.tilt) {
             bezel(x,y,26,7);
             text(letter,x-6,y-10,4,1);
+            if (live > 1 || game.tilt) dim_insert(x,y,26,26);
         } else {
             rect(x-12,y-2,24,5,1);
         }
@@ -429,13 +446,20 @@ static void lower_field(void) {
         if (i < game.rank || (i == game.rank && guide_lit(game.assignment)))
             disc(px,py,6,1);
     }
+    bool disabled = live > 1 || game.tilt;
     disc(x,1358,32,0);
     for (int i = 0; i < 40; i++) {
         int half = i < 19 ? 24 : (40-i)*24/21;
         rect(x-half,y+i,2*half,1,1);
-        if (!game.shield && half>6 && i>5) rect(x-half+6,y+i,2*half-12,1,0);
+        if ((disabled || !game.shield) && half>6 && i>5) rect(x-half+6,y+i,2*half-12,1,0);
     }
-    if (game.shield && !game.tilt)
+    if (disabled) {
+        capsule(x-20,y+38,x+20,y+1,6,0);
+        capsule(x-20,y+38,x+20,y+1,3,1);
+        dim_insert(x,y+20,26,24);
+        return;
+    }
+    if (game.shield)
         capsule(x-69,516*UNIT,x+69,516*UNIT,5,1);
     if (game.shield_flash > 0)
         capsule(x-60,516*UNIT-80*(.45-game.shield_flash),x+60,516*UNIT-80*(.45-game.shield_flash),3,1);
@@ -465,6 +489,24 @@ static void pop(const Bumper *b) {
     capsule(x+6,y,x-6,y+15,3,!b->flash);
 }
 
+// Clip the draining ball against the same curved return rail it passes under.
+static void chute_ball(int x, int y, int r) {
+    for (int j=-r; j<=r; j++) {
+        double row = (y+j)/(double)UNIT;
+        double left = row < 395 ? 4 : 19;
+        for (int i=deck_left; i<deck_right; i++) {
+            const Seg *g = &segs[i];
+            if (row < g->y1 || row > g->y2) continue;
+            left = g->x1+(row-g->y1)*(g->x2-g->x1)/(g->y2-g->y1);
+            break;
+        }
+        for (int i=-r; i<=r; i++) {
+            if (x+i >= left*UNIT && x+i <= 34*UNIT) continue;
+            if (i*i+j*j <= r*r+r*.8) pset(x+i,y+j,1);
+        }
+    }
+}
+
 static void ball_disc(int x, int y, int r, bool below) {
     if (!below) { disc(x,y,r,1); return; }
     for (int dy=-r; dy<=r; dy++) for (int dx=-r; dx<=r; dx++) {
@@ -488,15 +530,23 @@ static void render(double pull) {
     for (int side = 0; side < ROUTES; side++) wormhole(side);
     for (int i = ramp_end[HAIRPIN]; i < nsegs; i++) {
         Seg *g = &segs[i];
-        if (!g->on || g->target >= 0 || i == pocket_gate) continue;
+        if (!g->on || g->target >= 0 || i == pocket_gate || i == deck_right) continue;
         double opacity = i >= gate && i < gate_end ? gate_fade : 1;
         stroke(UNIT*g->x1,UNIT*g->y1,UNIT*g->x2,UNIT*g->y2,g->flash>0 ? 6 : 2.5,1,opacity);
     }
-    int drain = UNIT*mir(11.5);
-    for (int j=0; j<18; j++) {
-        int w = 10-j/2;
-        rect(drain-w,UNIT*448+j,2*w+1,1,1);
-        if (j>=3 && w>4) rect(drain-w+4,UNIT*448+j,2*w-7,1,0);
+    // A dotted threshold and a hollow arrow mark the tunnel below the return.
+    for (int y=404; y<=416; y+=3) disc(34*UNIT,y*UNIT,2,1);
+    int tip = 39*UNIT, mid = 409*UNIT;
+    for (int dir=-1; dir<=1; dir+=2)
+        capsule(tip,mid,tip+15,mid+dir*9,2,1);
+    capsule(tip+15,mid-9,tip+15,mid+9,2,1);
+    for (int side=0; side<2; side++) {
+        int drain = lround(UNIT*(side ? mir(11.5) : 11.5));
+        for (int j=0; j<18; j++) {
+            int w = 10-j/2;
+            rect(drain-w,UNIT*448+j,2*w+1,1,1);
+            if (j>=3 && w>4) rect(drain-w+4,UNIT*448+j,2*w-7,1,0);
+        }
     }
     for (int side = 0; side < 2; side++) {
         // Slingshots have a rubber striking edge and a recessed lightning insert.
@@ -524,9 +574,10 @@ static void render(double pull) {
         int x = UNIT*g->x1, y = UNIT*g->y1, dir = g->x1<CX ? 1 : -1;
         double flash = banks[target->bank].flash;
         int left = dir>0 ? x-14 : x;
-        rect(left,y,15,36,1);
-        if (target->lit || (flash>0 && (int)(flash*12)%2)) rect(left+3,y+4,9,28,0);
-        int lamp_y = y + 18;
+        int h = lround(UNIT*(g->y2-g->y1));
+        rect(left,y,15,h,1);
+        if (target->lit || (flash>0 && (int)(flash*12)%2)) rect(left+3,y+4,9,h-8,0);
+        int lamp_y = y + h/2;
         if (guide_lit(INTERCEPT)) disc(x+dir*10,lamp_y,5,1);
         else if (!game.armor && !game.scanned[t] && game.scans<SCANS)
             capsule(x+dir*10,lamp_y-4,x+dir*10,lamp_y+4,3,1);
@@ -564,7 +615,8 @@ static void render(double pull) {
             y = SCOOP_Y + remaining*(dx*sin(angle)+dy*cos(angle));
             r = lround(r*(1-t*t));
         }
-        if (r) ball_disc(lround(x*UNIT),lround(y*UNIT),r,
+        if (ball->underpass) chute_ball(lround(x*UNIT),lround(y*UNIT),r);
+        else if (r) ball_disc(lround(x*UNIT),lround(y*UNIT),r,
                          ball->pipe != HAIRPIN+1 && under_bridge(ball));
     }
     shake_x = 0;

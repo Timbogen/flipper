@@ -7,7 +7,7 @@ import os
 import sys
 
 import bpy
-import numpy as np
+
 
 variant, screen_img, out_png = sys.argv[sys.argv.index("--") + 1:][:3]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -42,22 +42,8 @@ load("body", material("black_petg", (0.03, 0.03, 0.032), 0.45))
 load("black", material("glass_and_bezels", (0.012, 0.012, 0.014), 0.25))
 load("caps", material("white_buttons", (0.85, 0.85, 0.83), 0.35))
 
-# Screen: the game frame fitted to the panel width (nearest-neighbour), anchored at the bottom.
-src = bpy.data.images.load(screen_img)
-sw, sh = src.size
-spx = np.array(src.pixels[:], dtype=np.float32).reshape(sh, sw, 4)
-tw = 600
-th = int(round(tw * length / width * 0.94))
-k = tw / sw
-ys = np.minimum((np.arange(int(sh * k)) / k).astype(int), sh - 1)
-xs = np.minimum((np.arange(tw) / k).astype(int), sw - 1)
-scaled = spx[ys][:, xs]
-canvas = np.zeros((th, tw, 4), dtype=np.float32)
-canvas[..., 3] = 1
-rows = min(th, scaled.shape[0])
-canvas[:rows] = scaled[:rows]
-tex = bpy.data.images.new("screen", tw, th)
-tex.pixels = canvas.ravel()
+# Use the full game frame. The active area is smaller than the outer shell.
+tex = bpy.data.images.load(os.path.abspath(screen_img))
 
 screen = load("screen", bpy.data.materials.new("screen"), smooth=False)
 m = screen.data.materials[0]
@@ -67,7 +53,7 @@ nt.nodes.clear()
 coord = nt.nodes.new("ShaderNodeTexCoord")
 img = nt.nodes.new("ShaderNodeTexImage")
 img.image = tex
-img.interpolation = "Closest"
+img.interpolation = "Linear"
 img.extension = "EXTEND"
 emit = nt.nodes.new("ShaderNodeEmission")
 emit.inputs["Strength"].default_value = 1.2

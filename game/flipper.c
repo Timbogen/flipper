@@ -25,14 +25,19 @@
 #define W 600
 #define H 1600
 #define HEADER 400
-#define UNIT 3
+#define UNIT 3                 // display pixels per continuous table unit
 #define CORE_Y 376.0
-#define RAIDER_COOLDOWN .45
+#define RAIDER_COOLDOWN .75
 #define BALL_R 5.0
-#define GRAVITY 520.0          // px/s^2
-#define SUB_DT (1.0 / 480.0)   // fixed physics step
+#define GRAVITY 520.0          // table units per simulation second squared
+// Run 5% more ball steps per second without changing collision distances.
+// Timers and flippers use elapsed time, including the scoop animation.
+#define TICK_HZ 504
+#define SUB_DT (1.0 / TICK_HZ)
+#define BALL_DT (1.0 / 480.0)
 // Keep the calibrated plunger and real-time timers independent of free flight.
-#define PACE .60
+#define PACE .606
+#define GUIDED_PACE .60
 #define MAX_SPEED 625.0
 #define CX 93.0                // playfield centre line (lane sits right of it)
 #define FLIP_R 3.5             // flipper half-thickness
@@ -200,6 +205,7 @@ typedef struct { double px, py, len, rest, act, angle, w; bool pressed; } Flippe
 #define MAX_SEGS 1024
 static Seg segs[MAX_SEGS];
 static int nsegs, gate, gate_end, pocket_gate, sling[2];
+static int deck_left, deck_right, deck_end;
 static Target targets[6];
 static Bank banks[2];
 static Bumper bumpers[] = {
@@ -221,12 +227,15 @@ typedef struct {
     double travel, speed, launch_clock;
     double entry_dx, entry_dy, entry_distance;
     bool pipe_lock, elevated;
+    double underpass, chute_x, chute_y;
     int pocket_hits;
 } Ball;
 static Ball balls[3];
 static int live;
-#define SCOOP_X 55
-#define SCOOP_Y 259
+#define SCOOP_X 53
+#define SCOOP_Y 250
+#define SCOOP_RADIUS 9.5
+#define SCOOP_COOLDOWN 1.5
 #define PULL_TIME .85
 #define RETURN_TIME (PULL_TIME + .25)
 
@@ -245,6 +254,7 @@ static int seg_m(double x1, double y1, double x2, double y2, double kick) {
 typedef struct { double x, y; } Point;
 enum { LEFT_ORBIT, RIGHT_ORBIT, HAIRPIN, ROUTES };
 #define SPIN_Y 259
+#define CHUTE_TIME .28
 #define POCKET_X 43.25
 #define POCKET_Y 349
 #define RAIL_OFFSET 8.5
@@ -256,9 +266,9 @@ static const Point stars[] = {{103,160}, {114,186}, {141,173}};
 // The artwork and the ball sample the same centerline. Distance along each
 // route is measured in table units, independent of the spacing of the bends.
 static const Point pipes[ROUTES][9] = {
-    {{60.5,355},{53.5,336},{42.5,313},{27,288},{25,259},{24,235},{28,213},{36,199},{49,192}},
+    {{58.9,355},{51.9,336},{42.5,313},{27,288},{25,259},{24,235},{28,213},{36,199},{49,192}},
     {{141,337},{155,318},{168,297},{173.5,284},{173.5,259},{173.5,226},{166,211},{151,202},{135,197}},
-    {{79,355},{72,336},{61,313},{48,302},{32,300},{19,307},{15,318},{17,331},{23,345}}
+    {{76.65,355},{69.65,336},{61,313},{48,302},{32,300},{19,307},{15,318},{17,331},{23,345}}
 };
 // Replace bends with tangent quadratic arcs. Both the physics and the
 // renderer use the resulting points, including the straight runs between arcs.
@@ -268,8 +278,10 @@ static Path routes[ROUTES];
 static Point wall_top, wall_bottom;
 
 static double ramp_width(int side, double distance) {
-    double flare = fmax(0,1-distance/50);
-    return RAIL_OFFSET + (side == RIGHT_ORBIT ? 4*flare*flare : 0);
+    // Taper only the mouths so the bends retain their original clearance.
+    double flare = clampd(1-distance/50,0,1);
+    double adjustment = side == RIGHT_ORBIT ? 2 : side == HAIRPIN ? -.7 : 0;
+    return RAIL_OFFSET + adjustment*flare*flare;
 }
 static int ramp_start[ROUTES], ramp_end[ROUTES];
 static int divider_start, divider_end;
@@ -417,14 +429,23 @@ static void build_table(void) {
         seg(100 + 96 * cos(a), 198 + 60 * sin(a), 100 + 96 * cos(b), 198 + 60 * sin(b), 0.3, 0);
     }
     seg(4, 198, 4, 208, 0.4, 0);
-    const Point left[] = {{4,208},{4,395},{19,422},{19,435}};
+    seg(4,208,4,533,.4,0);
     const Point right[] = {wall_bottom,{155,350},{155,396},{182,405},{171,417},{182,425},{182,533}};
-    wall(rounded(left,SDL_arraysize(left),10),false);
+
     wall(rounded(right,SDL_arraysize(right),9),false);
     // The raised deck feeds the left inlane behind the slingshot.
     pocket_gate = seg(4,337,POCKET_X,337,.25,0);
-    const Point bank_wall[] = {{POCKET_X,POCKET_Y},{POCKET_X,401},{39,418}};
-    wall(rounded(bank_wall,SDL_arraysize(bank_wall),8),false);
+    const Point bank_wall[] = {{POCKET_X,POCKET_Y},{POCKET_X,395},{34,401}};
+    wall(rounded(bank_wall,SDL_arraysize(bank_wall),5),false);
+    // The safe return crosses above the ground-level left outlane.
+    const Point left_edge[] = {{4,395},{19,422},{19,435}};
+    deck_left = nsegs;
+    wall(rounded(left_edge,SDL_arraysize(left_edge),10),false);
+    deck_right = nsegs;
+    seg(34,401,34,418,.4,0);
+    deck_end = nsegs;
+    seg(34,418,39,418,.4,0);
+    seg(39,418,39,421,.4,0);
     seg(196, 198, 196, 533, 0.4, 0);                   // outer lane wall
     seg(182, 516, 196, 516, 0.2, 0);                   // lane floor (plunger tip)
     // The closed one-way gate curves into the shooter wall.
@@ -443,9 +464,9 @@ static void build_table(void) {
     for (int k = 0; k < 3; k++) {
         for (int side = 0; side < 2; side++) {
             int t = side * 3 + k;
-            double y = (side ? 349 : 362) + 15*k;
+            double y = side ? 349+15*k : 358+13*k;
             double x = side ? 151 : POCKET_X+4;
-            int s = seg(x,y,x,y+12,.4,0);
+            int s = seg(x,y,x,y+(side ? 12 : 10),.4,0);
             targets[t] = (Target){ false, side, s };
             segs[s].target = t;
             banks[side].t[k] = t;
@@ -508,7 +529,7 @@ static void add_score(int n) {
     if (!game.tilt) game.score = SDL_min(99999999, game.score + n * game.mult);
 }
 
-enum { PULSES = 6, SCANS = 3, RELAYS = 3 };
+enum { PULSES = 6, SCANS = 3, RELAYS = 3, LOCK_GOAL = 3 };
 
 enum { PATROL, INTERCEPT, RANK_LIGHTS = 8 };
 static const char *const ranks[] = {
@@ -544,7 +565,7 @@ static void reset_missions(void) {
     game.jackpot = 0;
 }
 
-// All three objectives advance in parallel and survive drains.
+// All three objectives advance in parallel during a turn.
 static void advance(int *progress, int goal) {
     if (game.tilt || game.armor || *progress >= goal) return;
     if (++*progress != goal) return;
@@ -620,28 +641,35 @@ static void new_ball(void) {
     balls[0].x = 189; balls[0].y = 510; balls[0].vx = balls[0].vy = 0; balls[0].active = true;
     close_gate(false); game.tilt = false; game.n_nudges = 0;
 }
-static void start_game(void) {
-    game.time = game.shake = lanes_flash = 0;
+// A save continues the turn. An earned extra ball starts a fresh one.
+static void reset_turn(void) {
+    reset_missions();
+    game.assignment = game.remaining = 0;
+    game.deadline = 0;
+    game.boss_time = game.boss_flash = 0;
+    game.armor = 0;
+    game.locks = game.bank_mask = game.jackpots = 0;
     game.shield = false;
-    game.collected = 0; game.star_flash = 0;
-    game.combo = game.shield_flash = game.drops_flash = 0;
+    game.collected = 0;
+    game.star_flash = game.shield_flash = game.drops_flash = lanes_flash = 0;
     memset(game.down, 0, sizeof game.down);
     memset(game.spin, 0, sizeof game.spin);
     memset(game.returns, 0, sizeof game.returns);
+    memset(lanes, 0, sizeof lanes);
+    for (int b = 0; b < 2; b++) banks[b].flash = 0;
+    for (int t = 0; t < 6; t++) targets[t].lit = false;
+}
+
+static void start_game(void) {
+    game.time = game.shake = 0;
     game.rotor_angle = game.rotor_speed = 0;
-    game.armor = 0;
-    game.locks = game.bank_mask = game.jackpots = 0;
     game.extra = game.extra_awarded = false;
     game.sector = 1;
-    game.rank = game.remaining = 0;
-    game.deadline = 0;
-    reset_missions();
+    game.rank = 0;
+    reset_turn();
     for (size_t i = 0; i < SDL_arraysize(bumpers); i++) bumpers[i].flash = 0;
     for (int i = 0; i < 2; i++) segs[sling[i]].flash = 0;
     game.state = PLAYING; game.score = 0; game.ball_no = 1; game.mult = 1;
-    for (int b = 0; b < 2; b++) banks[b].flash = 0;
-    for (int t = 0; t < 6; t++) targets[t].lit = false;
-    for (int i = 0; i < 3; i++) lanes[i] = false;
     new_ball(); say("BALL 1", 1.5); sfx_start();
 }
 static void ball_lost(void) {
@@ -651,6 +679,7 @@ static void ball_lost(void) {
         say("BALL SAVED", 1.5);
         return;
     }
+    reset_turn();
     if (game.extra) {
         game.extra = false;
         new_ball();
@@ -684,7 +713,7 @@ static void launch(double strength) {
 static void nudge(int dir) {
     if (game.state != PLAYING || game.tilt || !balls[0].active || !segs[gate].on) return;
     for (int i = 0; i < live; i++) {
-        if (balls[i].pipe || balls[i].tunnel) continue;
+        if (balls[i].pipe || balls[i].tunnel || balls[i].underpass) continue;
         balls[i].vx += dir * 70; balls[i].vy -= 40;
     }
     game.shake = 0.12; sfx_nudge();
@@ -847,6 +876,19 @@ static void drop_target(Ball *moving, int i) {
     sfx_bank();
 }
 
+static void shield_step(Ball *moving, double prev_y) {
+    for (int i = 0; i < 4; i++) drop_target(moving, i);
+    if (game.shield && prev_y < 516 && moving->y >= 516 && fabs(moving->x-CX) <= 23) {
+        game.shield = false;
+        memset(game.down, 0, sizeof game.down);
+        game.shield_flash = .45;
+        moving->vy = -425;
+        moving->vx = moving->x < CX ? 105 : -105;
+        say("SHIELD SAVE", 1);
+        sfx_launch(.7);
+    }
+}
+
 static void field_timers(double dt) {
     if (segs[gate].on) gate_fade = fmin(1,gate_fade+dt/GATE_FADE_TIME);
     game.rotor_angle = fmod(game.rotor_angle + (1.2+game.rotor_speed)*dt, 2*PI);
@@ -887,16 +929,8 @@ static void field_step(Ball *moving, double prev_y) {
             }
         }
     }
-    for (int i = 0; i < 4; i++) drop_target(moving, i);
-    if (game.shield && prev_y < 516 && moving->y >= 516 && fabs(moving->x-CX) <= 23) {
-        game.shield = false;
-        memset(game.down, 0, sizeof game.down);
-        game.shield_flash = .45;
-        moving->vy = -425;
-        moving->vx = moving->x < CX ? 105 : -105;
-        say("SHIELD SAVE", 1);
-        sfx_launch(.7);
-    }
+    // Suspend the entire VOID mission, including an already armed shield.
+    if (live == 1) shield_step(moving, prev_y);
     for (int side = 0; side < 2; side++) {
         double x = side ? mir(moving->x) : moving->x;
         if (fabs(moving->x-pipes[side][4].x) < RAIL_OFFSET && (prev_y < SPIN_Y) != (moving->y < SPIN_Y))
@@ -914,7 +948,7 @@ static void field_step(Ball *moving, double prev_y) {
         double along = ((moving->x-entry.x)*dx + (moving->y-entry.y)*dy)/hypot(dx,dy);
         double across = ((moving->x-entry.x)*dy - (moving->y-entry.y)*dx)/hypot(dx,dy);
         double clearance = ramp_width(side,along)-BALL_R+.5;
-        if (side == LEFT_ORBIT && across > 0) clearance += 6*(1-clampd(along/18,0,1));
+        if (side == LEFT_ORBIT && across > 0) clearance += 4.5*(1-clampd(along/18,0,1));
         if (along >= 0 && along < 12 && fabs(across) <= clearance &&
             moving->vx*dx + moving->vy*dy > 0) {
             if (!moving->pipe_lock) {
@@ -965,26 +999,28 @@ static void ride_pipe(Ball *b, double dt) {
 }
 
 // The scoop routes a ball under the playfield, releasing it above the lanes.
-// Two virtual locks release two more balls. Reserve the top exits until clear.
+// The third lock releases two more balls. Reserve the top exits until clear.
 static void capture(Ball *b) {
     b->pull_in = PULL_TIME;
     b->tunnel = RETURN_TIME;
     b->vx = b->vy = 0;
-    game.scoop_flash = RETURN_TIME;
+    game.scoop_flash = SCOOP_COOLDOWN;
     if (live > 1) {
         game.jackpots++;
         add_score(25000*SDL_min(game.jackpots, 5));
         say("SUPER JACKPOT",1.3);
-    } else if (++game.locks == 2) {
+    } else if (++game.locks == LOCK_GOAL) {
         game.locks = game.jackpots = 0;
-        game.save_time = 0;
+        game.save_time = game.shield_flash = game.drops_flash = 0;
         balls[1] = (Ball){.active=true, .tunnel=RETURN_TIME+.30};
         balls[2] = (Ball){.active=true, .tunnel=RETURN_TIME+.60};
         live = 3;
         say("MULTIBALL",2);
     } else {
         add_score(5000);
-        say("BALL LOCKED",1.4);
+        char msg[24];
+        snprintf(msg,sizeof msg,"LOCK %d OF %d",game.locks,LOCK_GOAL);
+        say(msg,1.4);
     }
     sfx_start();
 }
@@ -1008,7 +1044,7 @@ static void release_ball(Ball *b, double dt) {
 }
 
 static void collide_pair(Ball *a, Ball *b) {
-    if (a->elevated != b->elevated || a->tunnel || b->tunnel || a->pipe || b->pipe) return;
+    if (a->underpass || b->underpass || a->elevated != b->elevated || a->tunnel || b->tunnel || a->pipe || b->pipe) return;
     double dx = b->x-a->x, dy = b->y-a->y;
     double d = hypot(dx,dy);
     if (d >= 2*BALL_R) return;
@@ -1074,18 +1110,29 @@ static bool under_bridge(const Ball *b) {
 }
 
 static void move_ball(Ball *moving, double dt) {
-    if (moving->pipe) { ride_pipe(moving,dt); return; }
     if (moving->tunnel) { release_ball(moving,dt); return; }
+    dt = BALL_DT;
+    // A short curved chute under the deck ends between the two drain rails.
+    if (moving->underpass > 0) {
+        moving->underpass = fmax(0,moving->underpass-dt);
+        double t = 1-moving->underpass/CHUTE_TIME;
+        moving->x = 11.5+(moving->chute_x-11.5)*(1-t)*(1-t);
+        moving->y = moving->chute_y+(435-moving->chute_y)*t*t;
+        moving->vx = 0;
+        moving->vy = 300;
+        return;
+    }
+    if (moving->pipe) { ride_pipe(moving,dt); return; }
     // Slow the launch without changing the integration steps used by skill shots.
     if (!segs[gate].on) {
-        moving->launch_clock += PACE;
+        moving->launch_clock += GUIDED_PACE;
         if (moving->launch_clock < 1) return;
         moving->launch_clock -= 1;
-    } else dt *= PACE;
-    double prev_y = moving->y;
+    } else dt *= moving->elevated ? GUIDED_PACE : PACE;
+    double prev_x = moving->x, prev_y = moving->y;
     moving->vy += GRAVITY * dt;
     moving->x += moving->vx * dt; moving->y += moving->vy * dt;
-    if (!game.tilt && !game.scoop_flash && hypot(moving->x-SCOOP_X,moving->y-SCOOP_Y) <= 12) {
+    if (!game.tilt && !game.scoop_flash && hypot(moving->x-SCOOP_X,moving->y-SCOOP_Y) <= SCOOP_RADIUS) {
         capture(moving);
         return;
     }
@@ -1106,11 +1153,17 @@ static void move_ball(Ball *moving, double dt) {
     bool below = !moving->elevated && ((moving->y >= 337 && moving->x < POCKET_X) || under_bridge(moving));
     for (int i = 0; i < nsegs; i++) {
         if (!segs[i].on) continue;
-        if (i == pocket_gate && !moving->elevated) continue;
+        if (!moving->elevated && (i == pocket_gate || (i >= deck_left && i < deck_end))) continue;
         if (i >= ramp_start[HAIRPIN] && i < ramp_end[HAIRPIN] && below) continue;
         hit_seg(moving, &segs[i]);
     }
-    if (moving->elevated && moving->y >= 404) moving->elevated = false;
+    if (moving->elevated && moving->y >= 434) moving->elevated = false;
+    if (!moving->elevated && prev_x > 38 && moving->x <= 38 &&
+        moving->y >= 401 && moving->y <= 418) {
+        moving->underpass = CHUTE_TIME;
+        moving->chute_x = moving->x;
+        moving->chute_y = moving->y;
+    }
     for (size_t i = 0; i < SDL_arraysize(bumpers); i++)
         if (moving->elevated == (i >= 4)) hit_bumper(moving, &bumpers[i]);
     for (size_t i = 0; i < SDL_arraysize(flippers); i++) hit_flipper(moving, &flippers[i]);
@@ -1154,21 +1207,21 @@ static bool rules_test(void) {
     start_game();
     close_gate(true);
     balls[0] = (Ball){.active=true,.x=27,.y=288,.vx=65,.vy=185};
-    for (int tick=0; tick<480 && balls[0].y<355; tick++) step(SUB_DT);
+    for (int tick=0; tick<TICK_HZ && balls[0].y<355; tick++) step(SUB_DT);
     CHECK(balls[0].y >= 355 && fabs(balls[0].x-pipes[LEFT_ORBIT][0].x)<6);
 
-    // The closed pocket keeps shots from the right sling on the main field.
+    // A shot from the right sling can run under the deck and drain.
     start_game();
     close_gate(true);
     balls[0] = (Ball){.active=true,.x=120,.y=432,.vx=210,.vy=-55};
-    bool kicked = false, bounced = false;
-    for (int i=0; i<3*480 && !bounced && game.ball_no==1; i++) {
+    bool kicked = false, crossed = false, drained = false;
+    for (int i=0; i<3*TICK_HZ && game.ball_no==1; i++) {
         step(SUB_DT);
         kicked |= segs[sling[1]].flash > 0;
-        CHECK(balls[0].x > 39);
-        bounced = kicked && balls[0].vx > 0;
+        crossed |= balls[0].underpass > 0;
+        drained |= balls[0].x < 19 && balls[0].y > 460;
     }
-    CHECK(kicked && bounced && game.ball_no == 1);
+    CHECK(kicked && crossed && drained && game.ball_no == 2);
     Ball high = {.elevated=true,.x=25,.y=410,.vx=100};
     Ball low = {.x=30,.y=410,.vx=-100};
     collide_pair(&high,&low);
@@ -1205,7 +1258,7 @@ static bool rules_test(void) {
             double x = (rail->x1+rail->x2)/2, y = (rail->y1+rail->y2)/2;
             for (int sign = -1; sign <= 1; sign += 2) {
                 double nx = sign*dy/hypot(dx,dy), ny = -sign*dx/hypot(dx,dy);
-                double offset = BALL_R - PACE*MAX_SPEED*SUB_DT;
+                double offset = BALL_R - PACE*MAX_SPEED*BALL_DT;
                 Ball test = {.x=x+offset*nx,.y=y+offset*ny,.vx=-MAX_SPEED*nx,.vy=-MAX_SPEED*ny};
                 hit_seg(&test,rail);
                 CHECK(test.vx*nx+test.vy*ny > 0);
@@ -1278,17 +1331,17 @@ static bool rules_test(void) {
             for (int tick = 0; tick < 160; tick++) step(SUB_DT);
             if (side == LEFT_ORBIT) {
                 CHECK(!game.hits && balls[0].x > 68);
-                for (int tick=0; tick<480 && !game.relays; tick++) step(SUB_DT);
+                for (int tick=0; tick<TICK_HZ && !game.relays; tick++) step(SUB_DT);
                 CHECK(game.relays == 1);
             }
             else if (side == RIGHT_ORBIT) CHECK((game.collected & 2) || game.star_flash > 0);
             else {
                 CHECK(game.score >= 5000);
-                for (int tick = 0; tick < 480*8 && balls[0].elevated; tick++) {
+                for (int tick = 0; tick < TICK_HZ*8 && balls[0].elevated; tick++) {
                     CHECK(balls[0].x < POCKET_X && balls[0].y >= 337);
                     step(SUB_DT);
                 }
-                CHECK(!balls[0].elevated && balls[0].y < 410);
+                CHECK(!balls[0].elevated && balls[0].y < 435 && !balls[0].underpass);
                 for (int tick=0; tick<960 && !game.returns[0]; tick++) step(SUB_DT);
                 CHECK(game.returns[0] && balls[0].x < 35);
             }
@@ -1330,14 +1383,22 @@ static bool rules_test(void) {
     for (int i = 0; i < 3; i++) {
         start_game();
         launch(strengths[i]);
-        for (int tick = 0; tick < 5*480 && !game.relays; tick++) step(SUB_DT);
+        for (int tick = 0; tick < 5*TICK_HZ && !game.relays; tick++) step(SUB_DT);
         CHECK(lanes[i] && game.relays == 1);
         CHECK(game.score >= (i == 1 ? 3500 : 1000));
     }
+    game.locks = LOCK_GOAL-1;
+    accept_assignment(PATROL);
+    game.collected = 3;
+    game.down[0] = game.shield = targets[0].lit = true;
+    game.bank_mask = 1;
     ball_lost();
     CHECK(game.ball_no == 1 && !game.save_available && !game.skill);
+    CHECK(game.locks == LOCK_GOAL-1 && game.remaining && game.shield && game.relays == 1);
     ball_lost();
-    CHECK(game.ball_no == 2 && game.relays == 1);
+    CHECK(game.ball_no == 2 && !game.relays && !lanes[2]);
+    CHECK(!game.locks && !game.remaining && !game.deadline && !game.collected);
+    CHECK(!game.shield && !game.down[0] && !targets[0].lit && !game.bank_mask);
     on_lane(2);
     CHECK(game.relays == 1);
     on_lane(0); on_lane(1);
@@ -1396,49 +1457,90 @@ static bool rules_test(void) {
     game.time = 2;
     press_start();
     CHECK(game.ball_no == 1 && game.mult == 1 && !game.hits && !game.score);
-    // Two scoop shots start multiball. Verify staggered serves and that
+    // Three scoop shots start multiball. Verify staggered serves and that
     // simultaneous drains only cost a turn once all balls are gone.
     close_gate(true);
-    for (int i = 0; i < 2; i++) {
+    balls[0] = (Ball){.active=true,.x=SCOOP_X+10,.y=SCOOP_Y,.vy=120};
+    step(SUB_DT);
+    CHECK(!balls[0].tunnel && !game.locks);
+    for (int i = 0; i < LOCK_GOAL; i++) {
         balls[0].vx = 0; balls[0].vy = i ? -120 : 120;
         balls[0].x = SCOOP_X; balls[0].y = SCOOP_Y + (i ? 9 : -9);
         step(SUB_DT);
-        CHECK(balls[0].tunnel > 0 && live == (i ? 3 : 1));
-        for (int t = 0; t < 240; t++) step(SUB_DT);
+        CHECK(balls[0].tunnel > 0 && live == (i == 2 ? 3 : 1));
+        CHECK(game.locks == (i+1)%3);
+        for (int t = 0; t < TICK_HZ/2; t++) step(SUB_DT);
         CHECK(balls[0].pull_in > 0 && balls[1].pull_in == 0 && balls[2].pull_in == 0);
-        for (int t = 0; t < 192; t++) step(SUB_DT);
+        for (int t = 0; t < TICK_HZ*2/5; t++) step(SUB_DT);
         CHECK(!balls[0].pull_in && balls[0].tunnel > 0);
-        for (int t = 0; t < 100; t++) step(SUB_DT);
-        CHECK(!balls[0].tunnel);
+        for (int t = 0; t < TICK_HZ*21/100; t++) step(SUB_DT);
+        CHECK(!balls[0].tunnel && game.scoop_flash > 0);
+        if (live == 1) {
+            Ball early = {.x=SCOOP_X,.y=SCOOP_Y,.vy=120};
+            move_ball(&early,SUB_DT);
+            CHECK(!early.tunnel);
+            for (int t=0; t<TICK_HZ*2/5; t++) step(SUB_DT);
+            CHECK(!game.scoop_flash);
+        }
     }
     CHECK(balls[1].tunnel && balls[2].tunnel);
-    for (int t = 0; t < 300; t++) step(SUB_DT);
+    CHECK(!game.save_time);
+    for (int i=0; i<4; i++) {
+        Ball probe = {.x=letters_x[i],.y=DROP_Y,.vy=100};
+        field_step(&probe,DROP_Y-1);
+        CHECK(!game.down[i] && probe.vy == 100);
+    }
+    CHECK(!game.shield);
+    game.shield = true;
+    Ball drain = {.x=CX,.y=516,.vy=125};
+    field_step(&drain,515);
+    CHECK(game.shield && drain.vy > 0);
+    for (int t = 0; t < TICK_HZ*5/8; t++) step(SUB_DT);
     CHECK(live == 3 && !balls[1].tunnel && !balls[2].tunnel);
     balls[1].vx = 120; balls[1].vy = 0; balls[1].x = SCOOP_X-9; balls[1].y = SCOOP_Y;
     step(SUB_DT);
     Ball second = {.x=SCOOP_X+9,.y=SCOOP_Y,.vx=-120};
     move_ball(&second,SUB_DT);
     CHECK(game.jackpots == 1 && !second.tunnel);
+    game.hits = 2;
     balls[0].y = balls[2].y = 550;
     step(SUB_DT);
-    CHECK(live == 1 && game.ball_no == 1 && balls[0].tunnel);
+    CHECK(live == 1 && game.ball_no == 1 && balls[0].tunnel && game.hits == 2);
+    field_step(&drain,515);
+    CHECK(!game.shield && drain.vy < 0);
     balls[0].tunnel = 0; balls[0].y = 550;
     step(SUB_DT);
     CHECK(game.ball_no == 2);
     for (int i = 0; i < 6; i++) on_target(i);
-    CHECK(game.extra);
+    CHECK(game.extra && !game.hits);
+    game.armor = 1;
+    game.locks = 2;
+    game.rank = 2;
+    score = game.score;
     ball_lost();
+    CHECK(!game.armor && !game.locks && !game.scans && !game.scanned[0]);
+    CHECK(game.score == score && game.rank == 2 && game.extra_awarded);
     CHECK(!game.extra && game.ball_no == 2);
     Ball a = {.x=90,.vx=100}, b = {.x=99,.vx=-100};
     collide_pair(&a,&b);
     CHECK(a.vx < 0 && b.vx > 0 && b.x-a.x >= 2*BALL_R);
+    game.armor = 2;
+    game.boss_flash = .2;
+    game.boss_time = 3;
+    game.save_time = 0;
+    ball_lost();
+    CHECK(game.ball_no == 3 && !game.armor && !game.boss_flash && !game.boss_time);
+    close_gate(true);
+    step(SUB_DT);
+    CHECK(!game.armor && !game.jackpot);
+
     // A return should reach the lower field without automatically locking again.
     start_game();
     close_gate(true);
     balls[0] = (Ball){.active=true,.x=SCOOP_X+9,.y=SCOOP_Y,.vx=-120};
     step(SUB_DT);
     CHECK(game.locks == 1 && balls[0].tunnel);
-    for (int i=0; i<480*6 && balls[0].y<454; i++) step(SUB_DT);
+    for (int i=0; i<TICK_HZ*6 && balls[0].y<454; i++) step(SUB_DT);
     CHECK(live == 1 && game.locks == 1 && balls[0].y >= 454);
     puts("rules passed");
     return true;
@@ -1454,14 +1556,14 @@ static int selftest(void) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;
         double lx = 0, ly = 0, t = 0;
-        for (long i = 0; i < 600L * 480 && game.state == PLAYING; i++) {
-            t = i / 480.0;
+        for (long i = 0; i < 600L * TICK_HZ && game.state == PLAYING; i++) {
+            t = i * SUB_DT;
             if (balls[0].x > 182 && balls[0].y > 504 && fabs(balls[0].vy) < 5) { launch(strengths[g]); launches++; }
             bool pulse = (i % 200) < 90;
             flippers[0].pressed = pulse && balls[0].y > 469 && balls[0].x < CX && balls[0].x > 45;
             flippers[1].pressed = pulse && balls[0].y > 469 && balls[0].x >= CX && balls[0].x < mir(45);
             step(SUB_DT);
-            if (i % 480 == 0) {
+            if (i % TICK_HZ == 0) {
                 stuck = (hypot(balls[0].x - lx, balls[0].y - ly) < 2 && balls[0].x < 182) ? stuck + 1 : 0;
                 if (stuck > max_stuck) max_stuck = stuck;
                 lx = balls[0].x; ly = balls[0].y;

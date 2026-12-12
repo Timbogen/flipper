@@ -14,6 +14,7 @@
 # Part sizes come from data sheets (VIEWE UEDX60160093-HMD-H, Raspberry Pi 4
 # mechanical drawing) and typical part sizes; marked "guess" where unmeasured.
 
+import json
 import math
 import os
 
@@ -153,6 +154,8 @@ def teardrop(axis, c, r, a0, a1, flat=14.0):
 
 
 def export(shape, path):
+    if os.getenv("RENDER_ONLY") and os.path.dirname(path) == STL_DIR:
+        return
     mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.03, AngularDeflection=0.15)
     mesh.write(path)
 
@@ -407,6 +410,15 @@ export(print_pose(bp_flat, flip=True), os.path.join(STL_DIR, "5_board_plate_PROV
 export(print_pose(button_test), os.path.join(STL_DIR, "0_button_test.stl"))
 ps = print_pose(shell, flip=True, tilt=-math.degrees(ANG)).BoundBox
 print("  shell as printed: %.1f x %.1f x %.1f mm" % (ps.XLength, ps.YLength, ps.ZLength))
+
+# Separate assembly meshes retain the original coordinate frame, unlike
+# the rotated and centered print files. Keep hardware datums with the model.
+for name, shape in printed.items():
+    export(shape, os.path.join(BUILD, name + ".stl"))
+with open(os.path.join(BUILD, "assembly.json"), "w") as f:
+    json.dump(dict(pi=[PI_X0, PI_YF, PI_Z0], slope=ANG, driver=[BOARD_V0, bw0],
+                   side=SIDE_BTN, front=FRONT_BTN, feet=[p[:2] for p in boss_xy],
+                   clamp=clamp_posts, clips=clip_posts, board=board_holes), f)
 
 # Render meshes (assembled)
 body = shell.fuse([fl])

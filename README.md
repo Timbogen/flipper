@@ -6,6 +6,12 @@ sector, multiplier and mission progress. The lower 600 × 1200 pixels are the ta
 
 <img src="docs/void.png" width="240" alt="Center lane skill shot"> <img src="docs/multiball.png" width="240" alt="Three balls in play"> <img src="docs/raider.png" width="240" alt="Raider encounter">
 
+## Tabletop cabinet
+
+[Assembled view](cad/preview/assembled.png) · [Exploded view](cad/preview/exploded.png) · [CAD and rendering notes](cad/README.md)
+
+<img src="cad/preview/assembled.png" width="410" alt="VOID running in the 9.3-inch tabletop cabinet"> <img src="cad/preview/exploded.png" width="290" alt="Exploded cabinet with labeled components">
+
 ## Play on desktop
 
 Install SDL2, pkg-config, make and a C11 compiler. From the repository root run
@@ -32,7 +38,8 @@ side by side and share a divider up to the crossing. From left to right, the thr
 - **Patrol** runs under the bridge to the rollover lanes. Hit four bumpers in 30 seconds.
 - **Hairpin** crosses over Patrol and pays 5,000. After three hits the small
   bumpers soften. The closed pocket feeds the ball past the spinner
-  into the left flipper lane. Only the right outlane drains.
+  into the left flipper lane. At ground level, the left-pointing triangle below
+  the targets marks a tunnel under this return that drains to the left outlane.
 - **Intercept** follows the right orbit. Hit two side targets in 30 seconds.
 
 Flashing markers show which shots count. A bright spiral means a ramp can
@@ -42,13 +49,18 @@ ball, but bonuses recharge only after that ball drops below the inlane switches.
 Success earns 20,000 points before multipliers and lights another lamp around
 the lower planet. Eight promotions take you from Cadet to Legend. Further
 missions still pay the bonus. Riding another ramp during a mission keeps the
-current objective and timer. Progress survives drains and the timer pauses
+current objective and timer. The timer pauses
 in the shooter lane, during tilt, and during the core and Raider encounters.
 
 ## Sector objectives
 
 Each ball gets one six-second save starting when it clears the shooter lane.
-Work on all three sector objectives in any order. Progress carries across balls.
+Work on all three sector objectives in any order during the same ball.
+
+An unsaved drain clears active assignments, sector objectives, the core timer,
+IN locks, lanes, target banks, stars, letters and shields. This also applies
+before an extra ball. A save or a drain with another ball still in play keeps
+mission progress. Score, rank, sector and multiplier last for the game.
 
 - Hit the bumpers six times.
 - Hit three different side targets. Short bars mark unscanned targets.
@@ -65,35 +77,39 @@ the objectives in the same sector.
 
 The jackpot brings in a Raider. Hit it three times from any direction to clear it
 and restart the sector objectives. The first two hits pay 10,000 each and the last
-pays 75,000 before your multiplier. Damage persists between balls.
+pays 75,000 before your multiplier. An unsaved drain ends the encounter.
+Open the core and score another jackpot to bring the Raider back.
 
-Both the Raider and the IN scoop show a filling bar while recharging.
+The Raider recharges in 0.75 seconds and the IN scoop in 1.5 seconds.
+Both show a filling bar while recharging.
 When the bar disappears, the target can register another hit.
 
 ## Multiball
 
 Aim for the IN scoop beside the upper left bumper. Enter from any direction to
-light a lock and return the ball above the lanes. The second hit releases three balls in sequence. While at least two
+light one of three lamps and return the ball above the lanes. The third hit
+on the same ball releases three balls in sequence. While at least two
 remain, shoot the scoop marked JP for 25,000, then 50,000, rising by 25,000
 per hit up to 125,000 before multipliers. The launch save ends when
-multiball starts. Only the last drain costs a ball.
+multiball starts. The VOID letters and any armed shield pause until only
+one ball remains. Only the last drain costs a ball.
 
 ## Other shots
 
 - Send the ball through both outside spinners within five seconds for a
   7,500-point combo and 12 seconds of bumper frenzy. Each bumper then pays
   1,500 instead of 100. Faster passes score more. The opposite lane shows 7500.
-- Complete both side banks to earn one extra ball per game. It plays after
+- Complete both side banks on one ball to earn one extra ball per game. It plays after
   your next unsaved drain, keeping the same ball number.
 - Enter either long ramp for 2,000 points and ride through the
   spinner. The left ramp feeds the lanes past the crescent moon. The moon
   still counts toward the bumper mission. The right ramp follows the shooter
   wall and sends the ball through the star field.
 - Collect the three stars above the lanes for 500 points each and a 15,000-point
-  Star Sweep bonus. Progress carries across balls. The stars reset after a sweep.
+  Star Sweep bonus. The stars reset after a sweep or an unsaved drain.
 - Hit all four VOID letters in any order for 10,000 points and a shield.
-  The shield returns one center drain, then resets the letters. The right outlane
-  bypasses the shield. Collected letters and an unused shield carry across balls.
+  The shield returns one center drain, then resets the letters. Both outlanes
+  bypass the shield. An unsaved drain clears both letters and shield.
 - Each return through an inlane earns 500 points. A spinning paddle in the
   left return slows fast balls before they reach the flipper.
 
