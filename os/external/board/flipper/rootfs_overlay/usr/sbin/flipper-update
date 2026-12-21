@@ -41,7 +41,7 @@ curl -fSL --max-time 1800 --retry 3 ${auth:+-H "$auth"} -H "Accept: application/
 mv $BUNDLE.part $BUNDLE
 
 log "installing $tag"
-if rauc install $BUNDLE; then
+if rauc --mount=/run/rauc install $BUNDLE; then
 	rm -f $BUNDLE
 	slot=$(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline)
 	[ "$slot" = A ] && echo B > $PENDING || echo A > $PENDING

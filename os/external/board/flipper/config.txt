@@ -6,7 +6,8 @@ arm_64bit=1
 # U-Boot picks slot A or B and loads the kernel from it (see boot.cmd)
 kernel=u-boot.bin
 
-# Display: KMS driver; the mode (600x1600) is set on the kernel command line
+# Display: KMS driver; the panel's own preferred mode is used. The game turns
+# the picture itself when the panel reports a landscape mode (720x1540 panel)
 dtoverlay=vc4-kms-v3d
 max_framebuffers=1
 disable_overscan=1

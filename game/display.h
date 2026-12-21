@@ -1,5 +1,7 @@
 // Native pixel artwork. Cache the stippled sky and planet separately from
 // moving objects so the Pi only draws the foreground on each frame.
+enum { TITLE_PLANET_Y = 560, TITLE_PLANET_R = 200 };
+
 static unsigned noise(unsigned x) {
     x ^= x >> 16; x *= 0x7feb352du;
     x ^= x >> 15; x *= 0x846ca68bu;
@@ -7,7 +9,7 @@ static unsigned noise(unsigned x) {
 }
 
 static void orbit(int x, int y, double a, double b, double slope, bool front) {
-    for (double t = 0; t < PI; t += .65 / a) {
+    for (double t = 0; t < PI; t += .65 / (a * art_s)) {
         double u = a * cos(t);
         pset(x + u, y + slope*u + (front ? 1 : -1)*b*sin(t), 1);
     }
@@ -21,15 +23,18 @@ static void planet(int x, int y, int r) {
             orbit(x, y, a, a*.14, -.25, pass);
         }
         if (pass) break;
-        for (int v = -r; v <= r; v++) for (int u = -r; u <= r; u++) {
-            int d = r*r - u*u - v*v;
+        // Shade every panel pixel from its position in art space.
+        int px = (int)lround(ax(x)), py = (int)lround(ay(y)), n = (int)ceil(r*art_s);
+        for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) {
+            double u = i/art_s, v = j/art_s;
+            double d = r*r - u*u - v*v;
             if (d < 0) continue;
             double z = sqrt(d);
             double light = (-.65*u - .65*v - .39*z) / r;
             double band = v + .25*u - .15*z + 2*sin(.08*u);
             double albedo = .68 + .18*sin(band*.43) + .1*sin(band*1.6);
             double density = light*albedo + .17*exp(-z*.09);
-            pset(x+u, y+v, (noise((y+v)*W+x+u) & 65535) < density*65535);
+            dot(px+i, py+j, (noise((py+j)*W+px+i) & 65535) < density*65535);
         }
         ring(x, y, r, 1); ring(x, y, r-1, 1);
     }
@@ -48,13 +53,15 @@ static void logo(int y) {
 // Engraved metal. The bright lip catches light from the upper left,
 // with stippled midtones between the highlights and the dark bore.
 static void bezel(int x, int y, int r, int width) {
-    for (int j=-r; j<=r; j++) for (int i=-r; i<=r; i++) {
+    int px = (int)lround(ax(x)), py = (int)lround(ay(y)), n = (int)ceil(r*art_s);
+    for (int v=-n; v<=n; v++) for (int u=-n; u<=n; u++) {
+        double i = u/art_s, j = v/art_s;
         double depth = r-hypot(i,j);
         if (depth < 0 || depth > width) continue;
         double light = .42-.4*(i+j)/r;
         if (depth<2 || depth>width-2) light=.94;
         if (depth>width-4 && depth<=width-2) light=.04;
-        pset(x+i,y+j,(noise((x+i)+(y+j)*W)&255) < light*255);
+        dot(px+u,py+v,(noise((px+u)+(py+v)*W)&255) < light*255);
     }
 }
 
@@ -68,7 +75,7 @@ static void rail_art(int side, double width, int color) {
 // Cache the raised deck silhouette so the lower ball disappears gradually
 // behind the bridge while a second ball can still be drawn on top.
 enum { BRIDGE_X = 32, BRIDGE_Y = 840, BRIDGE_W = 175, BRIDGE_H = 164 };
-static uint8_t bridge_mask[BRIDGE_H][BRIDGE_W];
+static uint8_t bridge_mask[W * H];
 
 static void ramp_arrow(double x, double y, double dx, double dy, double opacity) {
     for (int sign=-1; sign<=1; sign+=2)
@@ -100,13 +107,13 @@ static void sky(bool title) {
     static int cached = -1;
     if (cached != (int)title) {
         memset(buf, 0, sizeof buf);
+        if (title) title_space(); else table_space();
         for (int i = 0; title && i < 430; i++) {
-            int x = 26 + noise(i+1)%500, y = 425 + noise(i+500)%1090;
-            if (title) x = noise(i+1)%W;
+            int x = noise(i+1)%ART_W, y = 300 + noise(i+500)%960;
             pset(x,y,1);
             if (i%37 == 0) { line(x-3,y,x+3,y,1); line(x,y-5,x,y+5,1); }
         }
-        if (title) planet(300,685,218);
+        if (title) planet(300,TITLE_PLANET_Y,TITLE_PLANET_R);
         else {
             // One continuous sky, with the same etched orbital motif at both ends.
             for (int j=0; j<970; j++) {
@@ -128,26 +135,29 @@ static void sky(bool title) {
                         Point a = bridge->p[j-1], b = bridge->p[j];
                         capsule(a.x*UNIT,a.y*UNIT,b.x*UNIT,b.y*UNIT,29,2);
                     }
-                    for (int y=0; y<BRIDGE_H; y++) for (int x=0; x<BRIDGE_W; x++) {
-                        bridge_mask[y][x] = buf[(BRIDGE_Y+y)*W+BRIDGE_X+x] == 2;
+                    int x0 = (int)lround(ax(BRIDGE_X)), x1 = (int)lround(ax(BRIDGE_X+BRIDGE_W));
+                    int y0 = (int)lround(ay(BRIDGE_Y)), y1 = (int)lround(ay(BRIDGE_Y+BRIDGE_H));
+                    for (int y=0; y<H; y++) for (int x=0; x<W; x++) {
+                        uint8_t *p = &buf[y*W+x];
+                        bridge_mask[y*W+x] = *p == 2 && x >= x0 && x < x1 && y >= y0 && y < y1;
+                        if (*p == 2) *p = 0;
                     }
-                    for (int i=0; i<W*H; i++) if (buf[i]==2) buf[i]=0;
                     rail_art(side,7,0);
                 }
                 // Draw each deck and its edges before the next level.
-                for (double d=0; d<pipe_length(side); d+=.25) {
+                for (double d=0; d<pipe_length(side); d+=.2) {
                     Point a = ramp_edge(side,d,-1), b = ramp_edge(side,d,1);
                     double width = UNIT*hypot(b.x-a.x,b.y-a.y);
-                    for (double k=2; k<width-2; k+=.6) {
+                    for (double k=2; k<width-2; k+=.5) {
                         Point p = lerp(a,b,k/width);
-                        int x = lround(p.x*UNIT), y = lround(p.y*UNIT);
+                        int x = (int)lround(ax(p.x*UNIT)), y = (int)lround(ay(p.y*UNIT));
                         bool edge = k<7 || k>width-7;
                         unsigned density = edge ? 85 : side == HAIRPIN ? 32 : 12;
                         if (side == HAIRPIN) {
                             double fade = clampd((pipe_length(side)-d)/26,0,1);
                             density *= fade*fade*(3-2*fade);
                         }
-                        pset(x,y,(noise(x+y*W)&255)<density);
+                        dot(x,y,(noise(x+y*W)&255)<density);
                     }
                 }
                 // Follow the bend with chevrons, leaving the mouths open.
@@ -166,104 +176,103 @@ static void sky(bool title) {
                 }
             }
         }
+        panel_space();
         memcpy(backdrop, buf, sizeof buf);
         cached = title;
     } else memcpy(buf, backdrop, sizeof buf);
 }
 
+// The title is laid out 600 art pixels wide and enlarged to the panel width.
 static void title_screen(void) {
-    logo(175);
-    text_c("DEEP SPACE PINBALL", 242, 5, 300);
+    title_space();
+    logo(150);
+    text_c("DEEP SPACE PINBALL", 215, 5, 300);
     for (int i = 0; i < 52; i++) {
-        int y = 365 + (int)fmod(noise(i)%924 + game.time*(12+i%21), 924);
-        int x = noise(i+500)%W;
-        if (hypot(x-300,y-685)>225) line(x,y,x,y+2,1);
+        int y = 290 + (int)fmod(noise(i)%800 + game.time*(12+i%21), 800);
+        int x = noise(i+500)%ART_W;
+        if (hypot(x-300,y-TITLE_PLANET_Y)>TITLE_PLANET_R+7) rect(x,y,1,3,1);
     }
-    int y = 1080 + 5*sin(game.time*2);
+    int y = 860 + 5*sin(game.time*2);
     for (int i = 0; i < 46; i++) {
         int w = i < 24 ? i/4 : 6 + (i-24)/2;
-        line(300-w,y+i,300+w,y+i,1);
+        rect(300-w,y+i,2*w+1,1,1);
     }
     disc(300,y+23,3,0);
     for (int i = 0; i < 90; i++)
-        if (noise(i+(unsigned)(game.time*24))%90 > (unsigned)i) pset(300,y+49+i,1);
+        if (noise(i+(unsigned)(game.time*24))%90 > (unsigned)i) rect(300,y+49+i,1,1,1);
     if (game.state == OVER) {
         char score[24];
         snprintf(score,sizeof score,"FINAL %08d",game.score);
-        text_c("GAME OVER", 1250, 7, 300);
-        text_c(score, 1310, 6, 300);
+        text_c("GAME OVER", 1010, 7, 300);
+        text_c(score, 1062, 6, 300);
     }
-    if (fmod(game.time,1.6)<1.25) text_c("PRESS START",1410,8,300);
+    if (fmod(game.time,1.6)<1.25) text_c("PRESS START",1130,8,300);
     char hi[24];
     snprintf(hi,sizeof hi,"HI %08d",game.hi);
-    text_c(hi,1500,5,300);
+    text_c(hi,1205,5,300);
+    panel_space();
 }
 
-static void progress(int x, const char *name, int n, int goal) {
-    text_c(name,246,5,x);
+// One objective: a label and a row of pips, filled as it advances.
+static void progress(int y, const char *name, int n, int goal) {
+    text(name,528,y,3,1);
+    int pitch = 84/goal;
     for (int i = 0; i < goal; i++) {
-        int left = x - 72 + 144*i/goal;
-        int w = 144/goal - 4;
-        capsule(left+7,295,left+w-7,295,8,1);
-        if (i >= n) capsule(left+7,295,left+w-7,295,4,0);
+        int x = 617 + pitch*i;
+        rect(x,y+2,pitch-3,11,1);
+        if (i >= n) rect(x+2,y+4,pitch-7,7,0);
     }
 }
 
+// The 120 pixel scoreboard, in panel pixels. Top row: turn status and balls,
+// score, objectives. Bottom row: multiplier, message, sector.
 static void scoreboard(void) {
     char s[40];
-    if (game.extra) text("EXTRA BALL",24,23,5,1);
-    else if (live > 1) text("MULTIBALL",24,23,5,1);
-    else if (game.locks) {
-        snprintf(s,sizeof s,"LOCK %d OF %d",game.locks,LOCK_GOAL);
-        text(s,24,23,5,1);
-    } else text(ranks[game.rank],24,23,5,1);
-    snprintf(s,sizeof s,"HI %08d",game.hi);
-    text(s,W-24-text_w(s,5),23,5,1);
-    snprintf(s,sizeof s,"%08d",game.score);
-    text_c(s,74,16,300);
-    text("BALL",24,182,5,1);
+    if (game.extra) strcpy(s,"EXTRA BALL");
+    else if (live > 1) strcpy(s,"MULTIBALL");
+    else if (game.locks) snprintf(s,sizeof s,"LOCK %d OF %d",game.locks,LOCK_GOAL);
+    else strcpy(s,ranks[game.rank]);
+    text(s,20,10,3,1);
     for (int i = 1; i <= 3; i++) {
-        int x = 122 + (i-1)*28;
-        if (i >= game.ball_no) disc(x,194,9,1);
-        else ring(x,194,9,1);
+        int x = 29 + (i-1)*26;
+        if (i >= game.ball_no) disc(x,44,9,1);
+        else ring(x,44,9,1);
     }
-    snprintf(s,sizeof s,"SECTOR %02d",game.sector);
-    text_c(s,184,4,303);
-    snprintf(s,sizeof s,"X%d",game.mult);
-    text(s,510,172,8,1);
-    capsule(24,224,576,224,2,1);
+    snprintf(s,sizeof s,"%08d",game.score);
+    text_c(s,8,10,W/2);
     if (game.armor) {
-        text_c("RAIDER",254,6,137);
-        for (int i = 0; i < game.armor; i++) rect(291+93*i,251,82,36,1);
-    } else if (game.remaining && !game.jackpot) {
-        snprintf(s,sizeof s,"%s  %d %s%s  %02d S",
-                 game.assignment == PATROL ? "PATROL" : "INTERCEPT", game.remaining,
-                 game.assignment == PATROL ? "BUMPER" : "TARGET", game.remaining == 1 ? "" : "S",
-                 (int)ceil(game.deadline));
-        text_c(s,245,5,300);
-        capsule(30,295,570,295,7,1);
-        capsule(30,295,570,295,4,0);
-        capsule(30,295,30+540*game.deadline/30,295,4,1);
+        text("RAIDER",528,10,4,1);
+        for (int i = 0; i < game.armor; i++) rect(528+58*i,38,52,16,1);
     } else {
-        progress(108,"BUMPERS",game.hits,PULSES);
-        progress(300,"TARGETS",game.scans,SCANS);
-        progress(492,"LANES",game.relays,RELAYS);
+        progress(8,"BUMPERS",game.hits,PULSES);
+        progress(26,"TARGETS",game.scans,SCANS);
+        progress(44,"LANES",game.relays,RELAYS);
     }
+    snprintf(s,sizeof s,"X%d",game.mult);
+    text(s,20,73,7,1);
+    text_c("SECTOR",68,3,655);
+    snprintf(s,sizeof s,"%02d",game.sector);
+    text_c(s,88,5,655);
     if (game.tilt) strcpy(s,"TILT");
     else if (game.msg_t > 0) snprintf(s,sizeof s,"%s",game.msg);
     else if (game.armor) strcpy(s,"HIT THE RAIDER");
     else if (game.jackpot > 0) snprintf(s,sizeof s,"SHOOT CORE  %02d S",(int)ceil(game.jackpot));
+    else if (in_lane()) strcpy(s,"HOLD LAUNCH");
+    else if (game.remaining)
+        // The running assignment and its countdown share the message line.
+        snprintf(s,sizeof s,"%s  %d %s%s  %02d S",
+                 game.assignment == PATROL ? "PATROL" : "INTERCEPT", game.remaining,
+                 game.assignment == PATROL ? "BUMPER" : "TARGET", game.remaining == 1 ? "" : "S",
+                 (int)ceil(game.deadline));
     else if (live > 1) snprintf(s,sizeof s,"SCOOP %dK  %d BALLS",25*SDL_min(game.jackpots+1,5),live);
     else if (game.frenzy > 0) snprintf(s,sizeof s,"FRENZY  %02d S",(int)ceil(game.frenzy));
-    else if (in_lane()) strcpy(s,"HOLD LAUNCH");
     else if (game.save_time > 0) snprintf(s,sizeof s,"BALL SAVE  %d S",(int)ceil(game.save_time));
     else if (game.locks == LOCK_GOAL-1) strcpy(s,"SCOOP FOR MULTIBALL");
-    else if (game.remaining) strcpy(s,"MISSION BONUS  20K");
     else if ((int)(game.time/3)%3 == 0) strcpy(s,"SHOOT LEFT SCOOP");
     else strcpy(s,(int)(game.time/3)%3 == 1 ? "LEFT RAMP  PATROL" : "RIGHT RAMP  INTERCEPT");
-    capsule(50,354,550,354,28,1);
-    int scale = text_w(s,6)>526 ? 5 : 6;
-    text(s,300-text_w(s,scale)/2,354-5*scale/2,scale,0);
+    capsule(147,90,573,90,22,1);
+    int scale = text_w(s,5)>430 ? 4 : 5;
+    text(s,W/2-text_w(s,scale)/2,90-5*scale/2,scale,0);
     line(0,HEADER-1,W-1,HEADER-1,1);
 }
 
@@ -282,8 +291,10 @@ static void recharge(int x, int y, double remaining, double duration) {
 // A fixed screen pattern reads as gray on the one-bit panel. Apply it
 // before drawing balls and cooldown meters so both remain bright.
 static void dim_insert(int x, int y, int rx, int ry) {
+    int px = (int)lround(ax(x)), py = (int)lround(ay(y));
+    rx = (int)lround(rx*art_s); ry = (int)lround(ry*art_s);
     for (int j=-ry; j<=ry; j++) for (int i=-rx; i<=rx; i++)
-        if ((i+2*j)%3) pset(x+i,y+j,0);
+        if ((i+2*j)%3) dot(px+i,py+j,0);
 }
 
 static void raider(int x, int y) {
@@ -291,14 +302,18 @@ static void raider(int x, int y) {
     disc(x,y-7,22,1);
     disc(x,y-7,18,0);
     capsule(x-12,y-14,x-7,y-19,2,1);
-    for (int u=-45; u<=45; u++) {
-        double arc = sqrt(1-u*u/2025.0);
-        int rim = lround(8*arc);
-        for (int v=-lround(13*arc); v<=lround(17*arc); v++) {
+    int px = (int)lround(ax(x)), py = (int)lround(ay(y)), n = (int)ceil(45*art_s);
+    for (int i=-n; i<=n; i++) {
+        double u = i/art_s;
+        if (fabs(u) > 45) continue;
+        double arc = sqrt(1-u*u/2025.0), rim = 8*arc;
+        for (int j=(int)floor(-13*arc*art_s); j<=(int)ceil(17*arc*art_s); j++) {
+            double v = j/art_s;
+            if (v < -13*arc-.5 || v > 17*arc+.5) continue;
             bool bright = v < -rim+3 || v >= rim-2;
-            if (v > rim) bright = v >= lround(17*arc)-2 ||
-                (int)(noise((u+45)*37+v)&31) < 11-u/5;
-            pset(x+u,y+v,bright);
+            if (v > rim) bright = v >= 17*arc-2 ||
+                (int)(noise((unsigned)((i+100)*37+j+100))&31) < 11-u/5;
+            dot(px+i,py+j,bright);
         }
     }
     for (int i=-2; i<=2; i++)
@@ -316,11 +331,17 @@ static void core(void) {
         return;
     }
     bezel(x,y,36,9);
-    for (int u = -78; u <= 78; u++) {
-        int h = 2+9*(1-abs(u)/78.0);
-        for (int j=-h; j<=h; j++)
-            if (abs(j)<2 || (int)(noise((u+78)*50+j)&15) < h-abs(j))
-                pset(x+u,y-u/9+j,1);
+    int px = (int)lround(ax(x)), n = (int)ceil(78*art_s);
+    for (int i = -n; i <= n; i++) {
+        double u = i/art_s;
+        if (fabs(u) > 78) continue;
+        double h = 2+9*(1-fabs(u)/78.0);
+        int py = (int)lround(ay(y-u/9));
+        for (int j=(int)floor(-h*art_s); j<=(int)ceil(h*art_s); j++) {
+            double v = fabs(j/art_s);
+            if (v<2 || (v<=h && (int)(noise((unsigned)((i+200)*50+j+50))&15) < h-v))
+                dot(px+i,py+j,1);
+        }
     }
     if (game.jackpot > 0) {
         for (int side = -1; side <= 1; side+=2)
@@ -353,9 +374,10 @@ static void star_inserts(void) {
     for (int i=0; i<3; i++) {
         int x = stars[i].x*UNIT, y = stars[i].y*UNIT;
         bool lit = (game.collected & (1u<<i)) || (game.star_flash>0 && (int)(game.time*8)%2);
-        for (int j=-20; j<=20; j++) {
-            int w = 1+17*pow(1-abs(j)/20.,2.1);
-            rect(x-w,y+j,2*w+1,1,1);
+        int px = (int)lround(ax(x)), py = (int)lround(ay(y)), n = (int)floor(20*art_s);
+        for (int j=-n; j<=n; j++) {
+            int w = (int)lround((1+17*pow(1-abs(j)/(20*art_s),2.1))*art_s);
+            fill(px-w,py+j,px+w+1,py+j+1,1);
         }
         if (!lit) disc(x,y,5,0);
         else {
@@ -490,9 +512,12 @@ static void pop(const Bumper *b) {
 }
 
 // Clip the draining ball against the same curved return rail it passes under.
-static void chute_ball(int x, int y, int r) {
-    for (int j=-r; j<=r; j++) {
-        double row = (y+j)/(double)UNIT;
+static void chute_ball(double x, double y, double r) {
+    int px = (int)lround(ax(x)), py = (int)lround(ay(y));
+    double R = r*art_s;
+    int n = (int)ceil(R);
+    for (int j=-n; j<=n; j++) {
+        double row = (py+j-art_y)/art_s/UNIT;
         double left = row < 395 ? 4 : 19;
         for (int i=deck_left; i<deck_right; i++) {
             const Seg *g = &segs[i];
@@ -500,20 +525,24 @@ static void chute_ball(int x, int y, int r) {
             left = g->x1+(row-g->y1)*(g->x2-g->x1)/(g->y2-g->y1);
             break;
         }
-        for (int i=-r; i<=r; i++) {
-            if (x+i >= left*UNIT && x+i <= 34*UNIT) continue;
-            if (i*i+j*j <= r*r+r*.8) pset(x+i,y+j,1);
+        for (int i=-n; i<=n; i++) {
+            double column = (px+i-art_x)/art_s/UNIT;
+            if (column >= left && column <= 34) continue;
+            if (i*i+j*j <= R*R+R*.8) dot(px+i,py+j,1);
         }
     }
 }
 
-static void ball_disc(int x, int y, int r, bool below) {
+static void ball_disc(double x, double y, double r, bool below) {
     if (!below) { disc(x,y,r,1); return; }
-    for (int dy=-r; dy<=r; dy++) for (int dx=-r; dx<=r; dx++) {
-        if (dx*dx+dy*dy > r*r+r*.8) continue;
-        int u = x+dx-BRIDGE_X, v = y+dy-BRIDGE_Y;
-        if (u>=0 && u<BRIDGE_W && v>=0 && v<BRIDGE_H && bridge_mask[v][u]) continue;
-        pset(x+dx,y+dy,1);
+    int px = (int)lround(ax(x)), py = (int)lround(ay(y));
+    double R = r*art_s;
+    int n = (int)ceil(R);
+    for (int dy=-n; dy<=n; dy++) for (int dx=-n; dx<=n; dx++) {
+        if (dx*dx+dy*dy > R*R+R*.8) continue;
+        int u = px+dx, v = py+dy;
+        if (u>=0 && u<W && v>=0 && v<H && bridge_mask[v*W+u]) continue;
+        dot(u,v,1);
     }
 }
 
@@ -521,6 +550,7 @@ static void render(double pull) {
     sky(game.state != PLAYING);
     if (game.state != PLAYING) { title_screen(); return; }
     scoreboard();
+    table_space();
     shake_x = game.shake > 0 ? (((int)(game.time*40))%2 ? 3 : -3) : 0;
     star_inserts();
     core();
@@ -590,7 +620,7 @@ static void render(double pull) {
         disc(x,y,5,0);
     }
     int py = 518*UNIT + (int)lround(pull*36);
-    rect(185*UNIT,py,27,6,1); rect(188*UNIT,py+6,9,H-py-6,1);
+    rect(185*UNIT,py,27,6,1); rect(188*UNIT,py+6,9,ART_H-py-6,1);
     if ((in_lane() && pull > 0) || game.launch_fade > 0) {
         double power = game.launch_fade > 0 ? game.launch_power : pull;
         double opacity = game.launch_fade > 0 ? game.launch_fade : 1;
@@ -605,7 +635,7 @@ static void render(double pull) {
         const Ball *ball = &balls[i];
         if (ball->tunnel && !ball->pull_in) continue;
         double x = ball->x, y = ball->y;
-        int r = UNIT*BALL_R;
+        double r = UNIT*BALL_R;
         if (ball->pull_in) {
             double t = 1-ball->pull_in/PULL_TIME;
             double remaining = (1-t)*(1-t)*(1+2*t);
@@ -613,11 +643,12 @@ static void render(double pull) {
             double dx = x-SCOOP_X, dy = y-SCOOP_Y;
             x = SCOOP_X + remaining*(dx*cos(angle)-dy*sin(angle));
             y = SCOOP_Y + remaining*(dx*sin(angle)+dy*cos(angle));
-            r = lround(r*(1-t*t));
+            r *= 1-t*t;
         }
-        if (ball->underpass) chute_ball(lround(x*UNIT),lround(y*UNIT),r);
-        else if (r) ball_disc(lround(x*UNIT),lround(y*UNIT),r,
+        if (ball->underpass) chute_ball(x*UNIT,y*UNIT,r);
+        else if (r >= .5) ball_disc(x*UNIT,y*UNIT,r,
                          ball->pipe != HAIRPIN+1 && under_bridge(ball));
     }
     shake_x = 0;
+    panel_space();
 }

@@ -29,7 +29,7 @@ docker run --rm $TTY \
 		cd buildroot
 		make -s O=/out BR2_EXTERNAL=/src/os/external flipper_defconfig
 		if [ $# -gt 0 ]; then make O=/out "$@"; exit; fi
-		make O=/out flipper-dirclean >/dev/null
+		make O=/out flipper-dirclean host-uboot-tools-rebuild rpi-firmware-rebuild >/dev/null
 		make O=/out
 		cp /out/images/flipper-$FLIPPER_RELEASE.img.xz /out/images/flipper-$FLIPPER_RELEASE.raucb /src/os/output/
 	' sh "$@"

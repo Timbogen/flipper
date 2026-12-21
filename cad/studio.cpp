@@ -106,7 +106,7 @@ V shade(V p,float &shadow){
         float lum=frame[clamp(int(1600*(1-uv.y/size.y)),0,1599)][clamp(int(600*uv.x/size.x),0,599)]/255.f;
         return V{9,14,20}+V{243,240,235}*lum;
     }
-    V base[]={{54,58,65},{26,29,34},{18,22,28},{240,242,241},{181,191,202},{225,167,77},{24,116,88}};
+    V base[]={{54,58,65},{26,29,34},{18,22,28},{240,242,241},{181,191,202},{225,167,77},{24,116,88},{0,0,0},{222,35,32}};
     V color=mat<0?V{231,235,240}:base[mat];
     V light=V{-.55f,-.5f,1}.unit(),fill=V{.75f,.6f,.45f}.unit();
     float diffuse=.57f+.38f*max(0.f,n.dot(light))+.26f*max(0.f,n.dot(fill));
@@ -125,10 +125,13 @@ V shade(V p,float &shadow){
 int main(int argc,char**argv){
     if(argc!=6)return 1;
     int w=atoi(argv[1]),h=atoi(argv[2]),count=atoi(argv[3]),samples=atoi(argv[5]);
-    exploded=atoi(argv[4]);
+    int camera=atoi(argv[4]);
+    exploded=camera==1;
     mesh.resize(count);tree.reserve(2*count);
     if(fread(mesh.data(),sizeof(Tri),count,stdin)!=count||fread(frame,1,sizeof frame,stdin)!=sizeof frame)return 2;
     view=(exploded?V{1,-.46f,.52f}:V{.72f,-1,1.22f}).unit();
+    if(camera==2)view=V{-.34f,1,.42f}.unit();
+    if(camera==3)view=V{0,-.08f,1}.unit();
     V right=V{0,0,1}.cross(view).unit(),up=view.cross(right);
     Bounds bounds;
     for(auto &t:mesh)for(V p:{t.a,t.b,t.c}){

@@ -1,16 +1,17 @@
 # VOID — Deep Space Pinball
 
-A three-ball, single-player pinball game for a 600 × 1600 bar display.
-The upper 400 pixels show score, high score, balls including the current ball,
-sector, multiplier and mission progress. The lower 600 × 1200 pixels are the table.
+A three-ball, single-player pinball game for a 720 × 1540 portrait display.
+The upper 120 pixels show score, balls including the current ball, sector,
+multiplier, mission progress and a message line. The 710 × 1420 pixels below
+are the table.
 
 <img src="docs/void.png" width="240" alt="Center lane skill shot"> <img src="docs/multiball.png" width="240" alt="Three balls in play"> <img src="docs/raider.png" width="240" alt="Raider encounter">
 
 ## Tabletop cabinet
 
-[Assembled view](cad/preview/assembled.png) · [Exploded view](cad/preview/exploded.png) · [CAD and rendering notes](cad/README.md)
+[10.1-inch cabinet preview](cad/preview/elecrow.png) · [Exploded view](cad/preview/elecrow-exploded.png) · [Prototype fit notes and CAD](cad/README.md)
 
-<img src="cad/preview/assembled.png" width="410" alt="VOID running in the 9.3-inch tabletop cabinet"> <img src="cad/preview/exploded.png" width="290" alt="Exploded cabinet with labeled components">
+<img src="cad/preview/elecrow.png" width="410" alt="VOID in the proposed 10.1-inch tabletop cabinet"> <img src="cad/preview/elecrow-exploded.png" width="290" alt="Cabinet shell, display assembly, retaining straps and vented base">
 
 ## Play on desktop
 

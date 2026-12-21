@@ -1,6 +1,7 @@
 game/flipper
 *.bmp
 cad/build/
+/result.json
 os/keys/key.pem
 os/output/
 os/build.log

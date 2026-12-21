@@ -1,11 +1,13 @@
 // Flipper: 1-bit pixel-art pinball.
 //
-// VOID renders at 600x1600. Physics uses three display pixels per unit.
-// The first 400 pixels belong to the scoreboard.
+// VOID renders at 720x1540. The first 120 pixels belong to the scoreboard;
+// the table below is laid out as 600x1200 art (three art pixels per physics
+// unit) and drawn enlarged to 710x1420.
 //   flipper [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound]
 //           [--gpio] [--state-file PATH]
 //
-// Sound is off unless --sound is given. --gpio reads the arcade buttons from
+// Without --rotate, a full-screen picture is turned by 90 degrees when the
+// panel reports a landscape mode. Sound is off unless --sound is given. --gpio reads the arcade buttons from
 // the Raspberry Pi's pins (build with `make GPIO=1`). --state-file writes
 // "attract", "playing" or "over" to a file whenever that changes; the updater
 // on the Pi uses it to restart only when nobody is playing.
@@ -22,10 +24,13 @@
 #include <gpiod.h>
 #endif
 
-#define W 600
-#define H 1600
-#define HEADER 400
-#define UNIT 3                 // display pixels per continuous table unit
+#define W 720
+#define H 1540
+#define HEADER 120             // scoreboard height on the panel
+#define ART_W 600              // the artwork's own width
+#define ART_H 1600             // table art ends here (400 offset + 1200 table)
+#define UNIT 3                 // art pixels per continuous table unit
+#define TABLE_S ((H - HEADER) / 1200.0)   // panel pixels per art pixel on the table
 #define CORE_Y 376.0
 #define RAIDER_COOLDOWN .75
 #define BALL_R 5.0
@@ -61,42 +66,64 @@ static double mir(double x) { return 2 * CX - x; }
 static uint8_t buf[W * H];
 static int shake_x;
 
-static void pset(double fx, double fy, int c) {
-    int x = (int)lround(fx) + shake_x, y = (int)lround(fy);
+// Artwork is drawn in its own coordinate space and placed on the panel by
+// this transform. The table keeps its 600x1200 art layout below a 400 pixel
+// offset (three art pixels per table unit) and is enlarged to fill the panel.
+static double art_s = 1, art_x, art_y;
+static void art_space(double s, double x, double y) { art_s = s; art_x = x; art_y = y; }
+static void panel_space(void) { art_space(1, 0, 0); }
+static void table_space(void) { art_space(TABLE_S, (W - ART_W * TABLE_S) / 2, HEADER - 400 * TABLE_S); }
+static void title_space(void) { art_space((double)W / ART_W, 0, 0); }
+static double ax(double x) { return art_x + art_s * x; }
+static double ay(double y) { return art_y + art_s * y; }
+
+// One panel pixel.
+static void dot(int x, int y, int c) {
+    x += shake_x;
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     buf[y * W + x] = (uint8_t)c;
 }
+static void fill(int x0, int y0, int x1, int y1, int c) {
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) dot(x, y, c);
+}
+static void pset(double fx, double fy, int c) { dot((int)lround(ax(fx)), (int)lround(ay(fy)), c); }
 static void line(double fx0, double fy0, double fx1, double fy1, int c) {
-    int x0 = (int)lround(fx0), y0 = (int)lround(fy0), x1 = (int)lround(fx1), y1 = (int)lround(fy1);
+    int x0 = (int)lround(ax(fx0)), y0 = (int)lround(ay(fy0)), x1 = (int)lround(ax(fx1)), y1 = (int)lround(ay(fy1));
     int dx = abs(x1 - x0), dy = -abs(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
     for (;;) {
-        pset(x0, y0, c);
+        dot(x0, y0, c);
         if (x0 == x1 && y0 == y1) break;
         int e2 = 2 * err;
         if (e2 >= dy) { err += dy; x0 += sx; }
         if (e2 <= dx) { err += dx; y0 += sy; }
     }
 }
-static void rect(double x, double y, int w, int h, int c) {
-    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) pset(x + i, y + j, c);
+// Neighbouring rectangles share their rounded edges, so rows drawn one art
+// pixel at a time stay closed at any scale.
+static void rect(double x, double y, double w, double h, int c) {
+    fill((int)lround(ax(x)), (int)lround(ay(y)), (int)lround(ax(x + w)), (int)lround(ay(y + h)), c);
 }
-static void disc(double fcx, double fcy, int r, int c) {
-    int cx = (int)lround(fcx), cy = (int)lround(fcy);
-    double r2 = r * r + r * 0.8;
-    for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++)
-        if (i * i + j * j <= r2) pset(cx + i, cy + j, c);
+static void disc(double fcx, double fcy, double r, int c) {
+    int cx = (int)lround(ax(fcx)), cy = (int)lround(ay(fcy));
+    double R = r * art_s, r2 = R * R + R * 0.8;
+    int n = (int)ceil(R);
+    for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++)
+        if (i * i + j * j <= r2) dot(cx + i, cy + j, c);
 }
-static void ring(double fcx, double fcy, int r, int c) {
-    int cx = (int)lround(fcx), cy = (int)lround(fcy);
-    double o2 = r * r + r * 0.8, i2 = (r - 1) * (r - 1) + (r - 1) * 0.8;
-    for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) {
+static void ring(double fcx, double fcy, double r, int c) {
+    int cx = (int)lround(ax(fcx)), cy = (int)lround(ay(fcy));
+    double R = r * art_s, I = R - art_s;
+    double o2 = R * R + R * 0.8, i2 = I * I + I * 0.8;
+    int n = (int)ceil(R);
+    for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) {
         int d = i * i + j * j;
-        if (d <= o2 && d > i2) pset(cx + i, cy + j, c);
+        if (d <= o2 && d > i2) dot(cx + i, cy + j, c);
     }
 }
 static unsigned noise(unsigned x);
 static void stroke(double x1, double y1, double x2, double y2, double r, int c, double opacity) {
+    x1 = ax(x1); y1 = ay(y1); x2 = ax(x2); y2 = ay(y2); r *= art_s;
     int minx = (int)floor(fmin(x1, x2) - r), maxx = (int)ceil(fmax(x1, x2) + r);
     int miny = (int)floor(fmin(y1, y2) - r), maxy = (int)ceil(fmax(y1, y2) + r);
     double dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
@@ -106,7 +133,7 @@ static void stroke(double x1, double y1, double x2, double y2, double r, int c, 
         double ex = x - (x1 + dx * t), ey = y - (y1 + dy * t);
         if (ex*ex + ey*ey > r*r) continue;
         // A fixed threshold per pixel fades a 1-bit stroke without flicker.
-        if (opacity >= 1 || (noise(x+y*W)&255) < opacity*256) pset(x,y,c);
+        if (opacity >= 1 || (noise(x+y*W)&255) < opacity*256) dot(x,y,c);
     }
 }
 static void capsule(double x1, double y1, double x2, double y2, double r, int c) {
@@ -130,12 +157,18 @@ static const char *glyph(char ch) {
     if (ch == '!') return "010010010000010";
     return NULL;
 }
+// Glyph cells are whole panel pixels. Text enlarged with the artwork keeps
+// its centre, with the cell size rounded to the nearest pixel.
 static void text(const char *s, double x, double y, int sc, int c) {
-    for (; *s; s++, x += 4 * sc) {
+    int d = (int)lround(sc * art_s), n = (int)strlen(s);
+    double slack = sc * art_s - d;
+    int x0 = (int)lround(ax(x - .5) + .5 + (4 * n - 1) * slack / 2);
+    int y0 = (int)lround(ay(y - .5) + .5 + 5 * slack / 2);
+    for (; *s; s++, x0 += 4 * d) {
         const char *g = glyph(*s);
         if (!g) continue;
         for (int j = 0; j < 5; j++) for (int i = 0; i < 3; i++)
-            if (g[j * 3 + i] == '1') rect(x + i * sc, y + j * sc, sc, sc, c);
+            if (g[j * 3 + i] == '1') fill(x0 + i * d, y0 + j * d, x0 + (i + 1) * d, y0 + (j + 1) * d, c);
     }
 }
 static int text_w(const char *s, int sc) { return (int)strlen(s) * 4 * sc - sc; }
@@ -1088,7 +1121,7 @@ static void step(double dt) {
     int count = live;
     for (int i = 0; i < count; i++) move_ball(&balls[i], dt);
     for (int i = live-1; i >= 0; i--) {
-        if (balls[i].tunnel || balls[i].y <= (double)H / UNIT + 12) continue;
+        if (balls[i].tunnel || balls[i].y <= (double)ART_H / UNIT + 12) continue;
         if (live == 1) { ball_lost(); break; }
         balls[i] = balls[--live];
         if (live == 1) say("SINGLE BALL", 1);
@@ -1649,7 +1682,7 @@ static void write_state(void) {
 // ---------------------------------------------------------------------------
 int main(int argc, char **argv) {
     bool fullscreen = false, sound = false, use_gpio = false;
-    int rotate = 0, scale = 1;
+    int rotate = -1, scale = 1;    // rotate -1: turn the picture when the panel reports a landscape mode
     build_table();
 
     for (int i = 1; i < argc; i++) {
@@ -1666,7 +1699,7 @@ int main(int argc, char **argv) {
     if (scale < 1) scale = 1;
     bool sideways = rotate == 90 || rotate == 270;
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | (sound ? SDL_INIT_AUDIO : 0) | SDL_INIT_JOYSTICK) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -1770,12 +1803,14 @@ int main(int argc, char **argv) {
 
         int ow, oh;
         SDL_GetRendererOutputSize(ren, &ow, &oh);
-        double fit = fmin((double)ow / (sideways ? H : W), (double)oh / (sideways ? W : H));
+        int angle = rotate >= 0 ? rotate : fullscreen && ow > oh ? 90 : 0;
+        bool turned = angle == 90 || angle == 270;
+        double fit = fmin((double)ow / (turned ? H : W), (double)oh / (turned ? W : H));
         int dw = lround(W * fit), dh = lround(H * fit);
         SDL_Rect dst = { (ow - dw) / 2, (oh - dh) / 2, dw, dh };
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
-        SDL_RenderCopyEx(ren, tex, NULL, &dst, rotate, NULL, SDL_FLIP_NONE);
+        SDL_RenderCopyEx(ren, tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
         SDL_RenderPresent(ren);
     }
 

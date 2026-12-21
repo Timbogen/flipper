@@ -36,7 +36,7 @@ else
   reset
 fi
 
-env set bootargs "root=/dev/mmcblk0p${bootpart} rootfstype=ext4 ro rootwait rauc.slot=${raucslot} video=HDMI-A-1:600x1600@60 console=tty3 quiet loglevel=3 logo.nologo vt.global_cursor_default=0 panic=5"
+env set bootargs "root=/dev/mmcblk0p${bootpart} rootfstype=ext4 ro rootwait rauc.slot=${raucslot} cma=128M console=tty3 quiet loglevel=3 logo.nologo vt.global_cursor_default=0 panic=5"
 load mmc 0:${bootpart} ${kernel_addr_r} boot/Image
 # Device tree from the firmware (with the overlays from config.txt applied)
 booti ${kernel_addr_r} - ${fdt_addr}
