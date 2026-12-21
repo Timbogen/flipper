@@ -9,9 +9,9 @@ are the table.
 
 ## Tabletop cabinet
 
-[10.1-inch cabinet preview](cad/preview/elecrow.png) · [Exploded view](cad/preview/elecrow-exploded.png) · [Prototype fit notes and CAD](cad/README.md)
+[10.1-inch cabinet preview](cad/preview/elecrow.png) · [Exploded view](cad/preview/elecrow-exploded.png) · [VOID 03 print files and assembly](cad/README.md)
 
-<img src="cad/preview/elecrow.png" width="410" alt="VOID in the proposed 10.1-inch tabletop cabinet"> <img src="cad/preview/elecrow-exploded.png" width="290" alt="Cabinet shell, display assembly, retaining straps and vented base">
+<img src="cad/preview/elecrow.png" width="410" alt="VOID in the 10.1-inch tabletop cabinet"> <img src="cad/preview/elecrow-exploded.png" width="290" alt="Cabinet shell, display assembly, screw bridges and vented base">
 
 ## Play on desktop
 

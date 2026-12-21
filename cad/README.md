@@ -1,55 +1,53 @@
-# VOID cabinet
+# VOID 03 · Side-entry prototype
 
-## ELECROW 10.1-inch cabinet · rear USB-C prototype
+[Open](preview/void-03-open.png) · [Closed](preview/void-03-closed.png) · [Shell halves](print/VOID-03-Webbed.3mf) · [Base and two bridges](print/VOID-03-Base-and-Bridges.3mf)
 
-[Assembled view](preview/elecrow.png) · [Rear view](preview/elecrow-rear.png) · [Exploded view](preview/elecrow-exploded.png) · [FreeCAD generator](elecrow.py) · [Prototype STLs](stl/10.1/)
+[Assembled](preview/elecrow.png) · [Rear](preview/elecrow-rear.png) · [Exploded](preview/elecrow-exploded.png) · [Cable routing](preview/elecrow-routing.png)
 
-The 144 × 283 mm body rises from 60 mm to 90 mm including the feet. The Pi mounts to the
-display with the USB ports toward the scoreboard. The four snap-in buttons
-use 24.3 mm holes through the full 2.5 mm walls. From the player’s viewpoint,
-Start is black on the front left and Launch is red on the front right.
-Both side flippers are white. The front button centres are 88 mm apart,
-each 44 mm from the seam and 30 mm above the table. The narrow end of
-each front opening faces the seam and stays hidden under the button rim.
-Remove the temporary support material inside the openings before fitting
-the buttons.
+The 144 × 283 mm cabinet rises from 60 mm to 90 mm including the feet.
+Slide the side shells over the display posts and screw the bridges across
+the seam. The USB-C bracket slides into guides in the rear wall.
+Only the base joining strip needs glue.
 
-### Bambu Studio projects
+## Print projects
 
 Use the X2D 0.4 mm nozzle profile and textured PEI plate. Check filament
 mapping in Studio before starting each plate.
 
-| Project | Plate 1 | Plate 2 |
-|---|---|---|
-| [Fit parts](print/VOID-X2D-frame-and-parts.3mf) | Frame, button coupon, rear bracket and four straps | — |
-| [Shell](print/VOID-01-Centered.3mf) | Left with pins | Right with sockets |
-| [Base](print/VOID-01-Base.3mf) | Front and joining strip | Rear |
+| Project | Plate 1 | Plate 2 | Total PETG |
+|---|---|---|---|
+| [Reinforced shell](print/VOID-03-Webbed.3mf) | Left with pins, 4 h 02 min | Right with sockets, 4 h 06 min | 263 g |
+| [Base and bridges](print/VOID-03-Base-and-Bridges.3mf) | Front and pinned strip, 1 h 23 min | Rear and two bridges, 1 h 31 min | 99 g |
 
-The shell uses black PETG Matte on the main nozzle and white PETG Matte
-on the auxiliary nozzle. Keep its prime tower enabled. Both base plates
-print flat in black PETG Matte at 0.20 mm with three walls, no supports
-and no tower. Allow about 2 h 36 min and 94 g for the complete base.
+Reuse the [USB-C bracket](stl/10.1/socket_plate.stl) or print it separately
+with the pocket facing up. The base parts print flat in black PETG Matte,
+pins up, with three walls and no supports. The shell uses black PETG Matte
+on the main nozzle for the body and supports, and white PETG Matte on the
+auxiliary nozzle for the inlay. Keep the prime tower enabled.
 
-### Display and hardware
+If importing [individual STLs](stl/10.1/), load each shell and its matching
+white inlay as parts of the same object with their shared origin. Both
+shells print exterior down, seam up. Rotate the right assembly 180° on
+the plate to clear the auxiliary nozzle exclusion zone. The 3MF includes
+this rotation.
+
+## Display and buttons
 
 The [ELECROW drawing](https://drive.google.com/file/d/1DRmr3fNg974ak_QZ6RIqpHR3zdRCEvz0/view)
 gives a 260.14 × 130.13 mm module and 232.848 × 108.864 mm lit area.
 Viewed from the front with the scoreboard at the top, the measured glass
 borders are about 9 mm left and 13 mm right. The glass centre moves 2 mm
 right to centre the picture. The opening leaves 1 mm around the lit area.
-The 2 mm recess includes a 0.4 mm compressed foam gasket behind a 1.6 mm
-lip. The outer edge of the opening has a 1.5 mm chamfer at 45 degrees.
+The bezel has a 1.6 mm lip and integral pads with 0.3 mm nominal side
+clearance. The M2.5 post spacing along the display is 216.01 mm on the
+player’s left and 196 mm on the right. Mount the Pi on the display’s
+standoffs with the USB ports toward the scoreboard.
 
-The drawing and rear photos inform the first mounting layout. Verify the
-four outer M2.5 post centres and their depth from the glass before printing
-the shell. The model assumes 16.93 mm depth and approximate transverse
-positions. The two left straps use 216.01 mm post spacing along the panel,
-the two right straps 196 mm. Each strap connects one post to an M3 insert
-in an end rail. Check screw engagement against the actual threaded holes.
+Use white 24 mm snap-in flippers, black START on the front left and red
+LAUNCH on the front right. The four round bores are 24.3 mm in diameter
+through 2.5 mm walls. Clear the support material before fitting the buttons.
 
-### Rear power socket
-
-[Underside cable path](preview/elecrow-routing.png) · [Socket bracket](stl/10.1/socket_plate.stl)
+## Rear power socket
 
 Use the [HuaLiSiJi B0FSQ8WNML](https://www.amazon.de/dp/B0FSQ8WNML)
 **90 Degree Angle, 0.3 m** variant. The fourth gallery image dimensions
@@ -57,106 +55,31 @@ the flange at 24 × 10.2 × 5 mm, the body at 13.4 mm wide and the flexible
 section at 240 mm. Screw spacing is unspecified. The printed pocket
 captures both flange ears without relying on the screw pattern.
 
-1. Print one socket plate pocket up and dry-fit the flange first. The
-   24.7 × 10.9 × 5.3 mm pocket allows 0.35 mm per side. Slip the cable
-   through the 6.4 mm notch, then slide the bracket over the socket body.
-2. With the display installed, centre the socket at 25.5 mm above the
-   table behind the 18 × 11 mm rear opening. Check that the PSU plug seats
-   through the 2.5 mm wall and that the flange stays captured.
-3. Point the male elbow toward the front buttons. Loop the lead under
-   the Pi toward the rear, keeping it clear of the HDMI adapter, GPIO
-   wires, display cable and fan or heatsink. The routing image highlights
-   the cable in gold. The minimum modelled bend radius is 16 mm.
-4. Only after checking the fit, bond the bracket rim to the inner rear
-   wall across the seam. Keep adhesive off the connector. Removing the
-   extension later requires releasing the bracket.
+Dry-fit the flange first. The
+24.7 × 10.9 × 5.3 mm pocket allows 0.35 mm per side. Slip the cable
+through the 6.4 mm notch, then slide the bracket over the socket body.
 
-The model assumes a 5 mm cable and approximate plug, strain relief and
-electronics shapes. The nominal 1.43 mm HDMI clearance is sensitive to
-these assumptions. Check the physical fit, cable flexibility and Pi
-power stability with the display attached before final assembly.
-Button wires and the display power cable are not part of this fit check.
+Keep the bracket unglued. After assembly, point the male elbow toward
+the buttons and loop the lead under the Pi. Keep it clear of the HDMI
+adapter, GPIO and cooling hardware. Check that the plug seats fully.
+The internal USB lead from the Pi still powers the display.
 
-### Edge treatment
+## Assembly
 
-The top and bottom outer contours have 1.3 mm chamfers around the
-rounded corners. The display bevel remains 1.5 mm. There are smaller
-chamfers on the rear port, button openings, underside, vents,
-mounting plate, splice and retaining straps. Shell and floor joint
-faces stay square for bonding.
+In the open and closed views above the scoreboard is at the top. The four
+light dots are the display posts. Gold identifies the black PETG bridges.
 
-### Physical fit review
+1. Clear the support material, especially under the four mounting seats and in the two USB-C bracket guides. Install the four M3 bridge inserts and four base inserts. The nominal pockets are 4 mm diameter by 6.5 mm deep. Check your actual inserts and screw engagement.
+2. Trial-fit the empty shell, pins and bridges first. The halves should meet by hand. The two 5 mm thick bridges take two M3 screws each. M3 × 10 mm gives nominally 5 mm of thread engagement. Check that the screws cannot bottom out. Remove the bridges and separate the halves.
+3. Support the screen face down on a clean padded support within the display opening. Leave the edges free for the bezel to pass beneath. Keep the buttons and base off. Keep the display horizontal, with the Pi facing up. Protect the glass and keep wires clear.
+4. Slide each half inward from its own side. Guide the rear USB-C bracket with its cable into both channels as the halves close. Keep the cable unplugged from the Pi until the halves meet. Each seat passes over a threaded post. Confirm all four holes line up. Stop if anything catches.
+5. Check the fit before tightening. The glass-to-post depth is 16.93 mm. The distance from bezel underside to seat is 17.58 mm, leaving 0.65 mm total for the gasket and sliding clearance. With a 0.4 mm gasket there is nominally 0.25 mm travel. Do not clamp the glass or use the screws to pull misaligned halves shut.
+6. Install the bridges with the cover off. The front one goes straight in. The USB-C socket blocks a straight approach to the rear one. Bring it in beside the socket on the LAUNCH side, about 16 mm toward the buttons from its screw holes. Once past the socket, slide it across to the seam, then toward the scoreboard and onto its seats. Keep the lead loose until the screws are in. Secure the display through the four 3 mm thick seats with the M2.5 post screws. Confirm thread depth, post contact and an even reveal around the lit area. Fit the buttons, route the wiring and verify USB-C retention.
+7. Lay the two base halves textured side down. Slide the keys together horizontally. Dry-fit the pinned strip and corner screws before bonding the strip across the seam on the inside. Keep that adhesive off the shell. Once cured, screw the cover to all four corners. Remove the cover, wiring, display screws and bridges before sliding the halves apart again.
 
-The printed gauge fit the powered display with the active area visible.
-All four straps aligned in the dry fit. The buttons latched in both the
-2 mm and 2.5 mm sections of the coupon, so the shell keeps its full wall
-thickness. The front holes still have a small bridge relief for sideways
-printing. Check clip engagement again on the printed shell.
+The CAD check covers sideways travel past simplified display, post, Pi, HDMI and bracket shapes and straight access to the upper screws. Foam friction, print tolerances, flex, actual wiring and long-term strength still need a physical check.
 
-Keep the short display power lead inside the rear wall without loading
-either plug. The separate rear power inlet
-feeds the Pi and does not replace this lead.
-
-### Lightweight display fit frame
-
-Print one each of `fit_front` and `fit_rear` face down. The proof frame
-uses the shell's opening, chamfer, 5 mm of wall and full-height insert
-bosses. The offset locating pads and dovetails are only for the fit frame.
-Run `python3 cad/fit_plate.py` after the FreeCAD generator to nest both
-halves, the button coupon, USB-C bracket and four straps on one plate.
-The combined STL is in `cad/build/plate/`.
-
-With the bezel face down, put the half with projecting keys at the
-button end and the half with sockets at the scoreboard end. Align the
-seams flush on a flat surface and press the keys together vertically.
-Tape across the joints without covering the gasket land. Use the same
-0.4 mm compressed gasket allowance as the shell. The short straps go on
-the player's left, which appears on the right when viewed from behind.
-Check all four holes before tightening anything. Support the display
-separately throughout. This frame is a gauge, not a carrying handle.
-The flat print checks the nominal geometry but cannot predict warping
-of the full side-printed cabinet or verify wiring and cable clearances.
-
-### Prototype assembly and print orientation
-
-- Print two plates, one per side. Load `left.stl` and `left_white.stl`
-  together as parts of one object, preserving their common origin. Repeat
-  for `right`. Use black PETG Matte for the shell and all support material,
-  white PETG Matte for the flush 0.6 mm inlay. The ringed O is based on
-  the title artwork in `game/display.h`. The divider, 01 and tick marks
-  follow the original cabinet concept. The white STL is an inlay, not a
-  separate print. The white parts include START or LAUNCH and the arrow.
-  Rotate the right assembly 180° on the plate after importing both STLs
-  so LAUNCH clears the X2D auxiliary nozzle exclusion zone. The labeled
-  3MF already includes this rotation. Keep supports on black PETG.
-  The feet extend farther along the front to accommodate the labels.
-- The exterior faces the bed and the joints face up. The footprint is about
-  251.8 × 251.2 mm at 41°. The left half is 77 mm tall including the pins,
-  the right 72 mm. Remove support material before assembly.
-- Dry-fit the empty shell on a flat table. Slide the halves straight
-  together, engaging both ends at once. The left has four 3 mm pins with
-  tapered tips. The front sockets are 3.4 mm round. The rear slots allow
-  an extra 0.5 mm each way along the cabinet length. Check that the feet
-  sit flat, the bezel is flush and the rear socket plate seats correctly.
-- Pull the halves apart, put a thin layer of PETG-compatible adhesive on
-  the flat pads and end seams, and tape the halves together until cured.
-  Leave the blind holes clear of adhesive. Keep the display out until
-  cured. Fit the display before the buttons, rear bracket and base.
-- Keep the glass parallel to the bezel. Guide it in from the open bottom
-  until it is about 20 mm from seated. Shift it 2 mm toward the scoreboard
-  to clear the front posts. As you close the last 20 mm, ease it back
-  2 mm toward the front buttons, following the normal to the sloped bezel.
-  Stop if it catches. Dry-fit this movement before bonding. Use two each
-  of `strap_left` and `strap_right`. Check alignment without pulling
-  the display into position with screws.
-- Bond `front_base` and `rear_base` with `splice` across the inside joint.
-  Centre the strip across the seam with 10 mm on each half. Keep the
-  textured sides facing the table and dry-fit all four screw holes first.
-  The vented base comes off as one piece. Four low-profile M3 screws go
-  into the corner inserts. Keep the screw heads within the 4 mm floor recess.
-  M3 insert pockets are 4 mm diameter × 6.5 mm deep throughout.
-
-### Regenerate
+## Regenerate VOID 03
 
 Run from the repository root with FreeCAD, NumPy, Pillow and a C++17 compiler.
 The generator exports the assembly as STEP and FCStd under `cad/build/10.1`.
@@ -169,4 +92,6 @@ python3 cad/studio.py cad/build/void1540.bmp cad/preview/elecrow.png
 python3 cad/studio.py cad/build/void1540.bmp cad/preview/elecrow-rear.png --rear
 python3 cad/studio.py cad/build/void1540.bmp cad/preview/elecrow-routing.png --routing
 python3 cad/studio.py cad/build/void1540.bmp cad/preview/elecrow-exploded.png --exploded
+python3 cad/studio.py cad/build/void1540.bmp cad/preview/void-03-open.png --assembly open
+python3 cad/studio.py cad/build/void1540.bmp cad/preview/void-03-closed.png --assembly closed
 ```

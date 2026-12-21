@@ -1,6 +1,4 @@
 """Basic solids shared by the printable cabinets (millimetres)."""
-import math
-
 import FreeCAD as App
 import Part
 
@@ -33,17 +31,3 @@ def prism(points2d, plane, a0, a1):
         pts = [V(p, a0, q) for p, q in points2d]
         d = V(0, a1 - a0, 0)
     return Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(d)
-
-
-def teardrop(axis, c, r, a0, a1, flat=14.0):
-    """Horizontal round hole with a point towards -z (that is up while the shell prints
-    upside down), cut flat at `flat` mm from the centre so it stays under the button bezel."""
-    p, q = c
-    k = r / math.sqrt(2)
-    tip = r * math.sqrt(2) - flat
-    trap = [(p - k, q - k), (p + k, q - k), (p + tip, q - flat), (p - tip, q - flat)]
-    if axis == "x":
-        hole = cyl(r, (a0, p, q), (a1, p, q))
-        return hole.fuse(prism(trap, "yz", a0, a1))
-    hole = cyl(r, (p, a0, q), (p, a1, q))
-    return hole.fuse(prism(trap, "xz", a0, a1))

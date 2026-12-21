@@ -30,7 +30,7 @@ Amazon links were found by web search; check the listing before ordering.
 
 ## Assembly supplies
 
-- PETG-compatible adhesive for the shell seams, rear bracket and base strip
+- PETG-compatible adhesive for the base joining strip only
 - Thin gasket material allowing 0.4 mm compressed thickness
 - The four corner feet print as part of the shell. The rear USB-C extension
   carries power to the Pi, which powers the display over USB.

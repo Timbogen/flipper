@@ -9,7 +9,7 @@ import Part
 
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root))
-from geometry import box, cyl, rounded_box, teardrop, prism
+from geometry import box, cyl, rounded_box, prism
 from details import button_label, finish_shell, wordmark
 
 V = App.Vector
@@ -21,7 +21,7 @@ for folder in (build, output):
 # x positive to player's right, y from buttons to scoreboard. Panel coordinates
 # (x,v,w) follow the slope, w=0 at the outer surface, negative below it.
 W, L, front, rear = 144, 283, 58, 88
-half, wall, radius = W/2, 2.5, 7
+half, wall = W/2, 2.5
 angle = math.atan2(rear-front, L)
 mid = math.hypot(L, rear-front)/2
 glass_w, glass_l, shift = 130.13, 260.14, 2
@@ -69,12 +69,14 @@ def save(part, path):
     mesh.write(str(path))
 
 
-def print_part(name, part, side=0, logo=None):
+def print_part(name, part, side=0, logo=None, flip=False):
     part = part.removeSplitter()
     if not part.isValid() or len(part.Solids) != 1:
         raise ValueError(name)
     save(part, build / (name+'.stl'))
     pose = part.copy()
+    if flip:
+        pose.rotate(V(), V(1,0,0), 180)
     if side:
         pose.rotate(V(), V(0,1,0), side*90)
         pose.rotate(V(), V(0,0,1), -side*41)
@@ -94,86 +96,44 @@ def print_part(name, part, side=0, logo=None):
     return part
 
 
-def display_fit_frame(body):
-    """Two face-down U sections, with full-height bosses and shallow walls."""
-    frame = body.copy()
-    frame.translate(V(0,0,-front))
-    frame.rotate(V(),V(1,0,0),-math.degrees(angle))
-    frame.translate(V(0,-mid,0))
-    frame = frame.common(box(-80,80,-150,150,-5,1))
-    # Keep the actual four bosses, without carrying the full wall height.
-    for x in (shift-30,shift+26.4):
-        for end in (-1,1):
-            v = end*(mid-8.1)
-            frame = frame.fuse(body_boss(x,v))
-    # Short registration pads on the test piece locate the offset glass.
+def display_pads():
+    """Locate the glass with 0.3 mm clearance on each side."""
     for side in (-1,1):
         edge = shift + side*(glass_w/2+.3)
+        a,b = sorted((edge,side*70))
         for y in (-83,83):
-            a,b = sorted((edge,side*70))
-            frame = frame.fuse(box(a,b,y-5,y+5,-4.5,-lip+.1))
-    def keys(clearance):
-        tabs = []
-        for x in (-62.5,62.5):
-            neck, tip = 2.45+clearance,4.25+clearance
-            points = [V(x+u,y,-3) for u,y in [(-neck,-1),(neck,-1),
-                      (tip,8+clearance),(-tip,8+clearance)]]
-            tabs.append(Part.Face(Part.makePolygon(points+[points[0]])).extrude(V(0,0,4)))
-        return Part.makeCompound(tabs)
-
-    front_mask = box(-80,80,-150,0,-25,2)
-    for name, mask in [('fit_front',front_mask.fuse(keys(0))),
-                       ('fit_rear',front_mask.fuse(keys(.2)))]:
-        piece = frame.common(mask) if name=='fit_front' else frame.cut(mask)
-        piece.rotate(V(),V(0,1,0),180)
-        print_part(name,piece)
+            yield box(a,b,y-5,y+5,-4.5,-lip+.1)
 
 
-def body_boss(x,v):
-    boss = cyl(3.55,(x,v,-post_depth),(x,v,-lip+.1))
-    return boss.cut(cyl(2,(x,v,-post_depth-1),(x,v,-post_depth+6.5)))
-
-
-# Open bottom. The two shells print on the side walls and bond at the centre.
+# The shells print on their side walls and meet at the centre seam.
 bottom = -2
-outer = rounded_box(-half,half,0,L,bottom,100,radius)
-inner = rounded_box(-half+wall,half-wall,wall,L-wall,bottom-1,100,radius-wall)
+outer = box(-half,half,0,L,bottom,100)
+inner = rounded_box(-half+wall,half-wall,wall,L-wall,bottom-1,100,4.5)
 shell = outer.common(slope(box(-100,100,-50,350,-150,0)))
-# Bevel both complete outer contours, including the rounded corners.
-shell = shell.makeChamfer(1.3,[e for e in shell.Edges if e.BoundBox.ZLength < 2])
+# Match the upright corners to the top and bottom perimeter.
+shell = shell.makeChamfer(1.3,shell.Edges)
+envelope = shell
 shell = shell.cut(inner.common(slope(box(-100,100,-50,350,-150,-lip))))
 shell = shell.makeChamfer(.35,[e for e in shell.Edges if e.BoundBox.ZMax < bottom+.001
                                and abs(e.CenterOfMass.x-(half-wall)) < .001])
 window = Part.makeLoft([opening(-3,1),opening(-chamfer,1),opening(1,2+chamfer)],True,True)
 shell = shell.cut(slope(window))
-pads, buttons, straps = [], [], []
+pads, buttons = [], []
+
 caps = {"flippers": [], "start": [], "launch": []}
-# Retainers join M2.5 module posts to M3 inserts in the end rails.
 # Post centres from ELECROW acrylic drawing. The upper and lower rows of the
 # landscape rear drawing become the left and right columns in playing position.
-for sign, x, spacing in [(-1,shift-30.0,216.01),(1,shift+26.4,196)]:
+post_columns = [(shift-30,216.01),(shift+26.4,196)]
+for x, spacing in post_columns:
     for end in (-1,1):
         mount = mid + end*spacing/2
-        anchor = mid + end*(mid-8.1)
-        shell = shell.fuse(slope(body_boss(x,anchor)))
-        lo, hi = sorted((mount,anchor))
-        strap = rounded_box(x-4,x+4,lo-3,hi+3,0,3,2.7)
-        for v,r in [(mount,1.45),(anchor,1.7)]:
-            strap = strap.cut(cyl(r,(x,v,-1),(x,v,4)))
-        strap = bevel_faces(strap,.25,0,3)
-        if end == -1:
-            print_part('strap_'+('left' if sign<0 else 'right'),strap)
-        strap.translate(V(0,0,-post_depth-3))
-        straps.append(slope(strap))
         pads.append(slope(cyl(3.25,(x,mount,-post_depth),(x,mount,-10))))
+
+for sign in (-1,1):
     # The snap clips engaged through the full 2.5 mm wall on the fit coupon.
     shell = shell.cut(cyl(12.15,(sign*68,side_y,side_z),(sign*73,side_y,side_z)))
-    # Relief points toward the seam (+print Z) on horizontal front openings.
     fx = sign*front_x
-    hole = teardrop('y',(sign*front_z,front_x),12.15,-1,4)
-    hole.rotate(V(),V(0,1,0),sign*90)
-    hole.translate(V(0,0,2*front_z))
-    shell = shell.cut(hole)
+    shell = shell.cut(cyl(12.15,(fx,-1,front_z),(fx,4,front_z)))
     # Include the 24 mm barrels through the walls in the assembly model.
     side_body = cyl(13.5,(sign*69,side_y,side_z),(sign*37,side_y,side_z))
     front_body = cyl(13.5,(fx,3,front_z),(fx,35,front_z))
@@ -183,13 +143,9 @@ for sign, x, spacing in [(-1,shift-30.0,216.01),(1,shift+26.4,196)]:
         caps["flippers"].append(cyl(r,(sign*(half+a),side_y,side_z),(sign*(half+b),side_y,side_z)))
         caps["start" if sign < 0 else "launch"].append(cyl(r,(fx,-a,front_z),(fx,-b,front_z)))
 
-display_fit_frame(shell)
-
-# Reproduce the two wall thicknesses on the button fit coupon.
-coupon = box(0,70,0,36,0,2.5).cut(box(35,71,-1,37,2,3))
-for x in (17.5,52.5):
-    coupon = coupon.cut(cyl(12.15,(x,18,-1),(x,18,4)))
-print_part("button_test",coupon)
+for pad in display_pads():
+    pad.translate(V(0,mid,0))
+    shell = shell.fuse(slope(pad))
 
 # Ease only the entry to the snap holes, retaining the cylindrical grip.
 rims = []
@@ -231,24 +187,77 @@ socket = rear_pose(socket)
 
 floor = rounded_box(-69.2,69.2,2.8,L-2.8,2,5,4.2)
 for sign in (-1,1):
-    # Corner pillars stay outside the panel insertion path.
+    # Tie the floor insert blocks into both adjacent walls.
     for y in (6.1,L-6.1):
         x = sign*63
-        boss = cyl(3.8,(x,y,5),(x,y,15))
+        xa,xb = sorted((sign*58.5,sign*70))
+        boss = box(xa,xb,y-3.7,y+3.7,5,15).common(envelope)
         boss = boss.cut(cyl(2,(x,y,4),(x,y,11.5)))
         shell = shell.fuse(boss)
         floor = floor.cut(cyl(1.7,(x,y,1),(x,y,6)))
+
 for y in (87,158,214):
     for x in range(-48,49,8):
         floor = floor.cut(rounded_box(x-2,x+2,y,y+38,1,6,1.9))
 
-# Bond the base halves using a flat splice on the interior.
+# Locate both halves on the inside splice. Leave 1 mm of unbroken floor.
 floor = bevel_faces(floor,.25,2,5)
 splice = box(-54,54,125,145,5,8)
 splice = splice.makeChamfer(.4,splice.Edges)
-print_part("splice",splice)
+for y in (130,140):
+    for x in (-44,44):
+        pin = cyl(1.5,(x,y,3.8),(x,y,5.1))
+        tip = Part.makeCone(1,1.5,.5,V(x,y,3.3))
+        splice = splice.fuse(pin.fuse(tip))
+        # Allow a little transverse shrinkage at the right pin.
+        pin_pocket = cyl(1.7,(x,y,3),(x,y,6))
+        if x > 0:
+            pin_pocket = rounded_box(x-2.2,x+2.2,y-1.7,y+1.7,3,6,1.69)
+        floor = floor.cut(pin_pocket)
+splice = print_part("splice",splice,flip=True)
 parts = {"socket_plate":plate}
 shell = finish_shell(shell, half, L, front_x)
+# End rails use local v measured inward from each end of the sloped lid.
+# The two halves slide over the post ends before fitting the screw bridges.
+def end_pose(item, rear_end):
+    if rear_end:
+        item = item.mirror(V(0,mid,0),V(0,1,0))
+    return slope(item)
+
+
+# Keep 0.25 mm free for sliding with a 0.4 mm gasket.
+seat_z = -post_depth-.25
+# Make the end rail continuous to each print bed face. The sloping
+# webs carry the display seats and the thicker bridge seat inward.
+rail = box(-70,70,-4,11.45,seat_z-3,-lip+.1)
+rail = rail.fuse(prism([(-44,10),(-23.5,30.5),(23.5,30.5),(44,10)],'xy',seat_z-3,-13))
+bridge = rounded_box(-21,21,21,30,seat_z-8,seat_z-3,1.8)
+for x in (-15,15):
+    rail = rail.cut(cyl(2,(x,25.5,seat_z-4),(x,25.5,seat_z+3.5)))
+    bridge = bridge.cut(cyl(1.75,(x,25.5,seat_z-9),(x,25.5,seat_z-2)))
+bridge = bevel_faces(bridge,.25,seat_z-8,seat_z-3)
+print_part('bridge',bridge)
+for x,spacing in post_columns:
+    v = mid-spacing/2
+    reach = v+4.5
+    web = prism([(21,10),(70,10),(70,max(12,reach-36)),(33,reach),(21,reach)],
+                'xy',seat_z-3,seat_z)
+    if x < 0:
+        web = web.mirror(V(),V(1,0,0))
+    rail = rail.fuse(web).cut(cyl(1.6,(x,v,seat_z-4),(x,v,seat_z+1)))
+for rear_end in (False,True):
+    support = end_pose(rail,rear_end).common(envelope)
+    if not rear_end:
+        # Preserve the snap-in wall thickness and clearance behind the buttons.
+        for x in (-front_x,front_x):
+            support = support.cut(cyl(15.5,(x,-1,front_z),(x,46,front_z)))
+    shell = shell.fuse(support)
+    parts['bridge_rear' if rear_end else 'bridge_front'] = end_pose(bridge,rear_end)
+# Side-opening guides capture the original USB-C bracket when the case closes.
+guide = box(16,25,L-14,L-2,10,34.6).cut(box(15,21.35,L-11.15,L,13.2,33.8))
+guide = guide.fuse(prism([(24,L-14),(25,L-14),(38,L-2),(24,L-2)],'xy',10,34.6))
+shell = shell.fuse(guide).fuse(guide.mirror(V(),V(1,0,0)))
+
 logo_y = L-77
 right_logo = wordmark(half, logo_y)
 left_logo = right_logo.copy()
@@ -261,44 +270,54 @@ for name, logo in [('left_white',left_logo),('right_white',right_logo)]:
     parts[name] = logo
 
 
-def alignment_joint(rear_end):
-    # Both halves print seam up. Ramp the inner pads at 45 degrees so
-    # their glue faces and the upward-facing sockets need no support.
-    pad = prism([(-14,2),(-7.5,8.5),(7.5,8.5),(14,2)], 'xy', -4,4)
-    pin = cyl(1.5,(-.2,5,0),(4.4,5,0)).fuse(
-        Part.makeCone(1.5,.9,.6,V(4.4,5,0),V(1,0,0)))
-    # Locate on the front pins. Let the rear pair float along the length
-    # to accommodate a small difference in shrinkage between prints.
-    socket = cyl(1.7,(-1,5,0),(5.6,5,0))
+# Continuous backing ribs between the lower and upper locating pins.
+# Leave the rear socket bracket clear below the rear rib.
+for rear_end,lo,hi in [(False,6,48),(True,35,78)]:
+    depth = 7.55 if rear_end else 9
+    rib = prism([(-15,2),(-8,depth),(8,depth),(15,2)],'xy',lo,hi)
     if rear_end:
-        socket = socket.fuse(box(-1,5.6,4.5,5.5,-1.7,1.7))
-        for y in (4.5,5.5):
-            socket = socket.fuse(cyl(1.7,(-1,y,0),(5.6,y,0)))
-    return pad, pin, socket.removeSplitter()
-
+        rib = rib.mirror(V(0,L/2,0),V(0,1,0))
+    shell = shell.fuse(rib)
 
 left = shell.common(box(-80,0,-1,300,bottom-1,100))
 right = shell.common(box(0,80,-1,300,bottom-1,100))
-for rear_end, heights in [(False,(13,36)), (True,(42,66))]:
-    pad, pin, socket_cut = alignment_joint(rear_end)
+for rear_end, heights in [(False,(13,42)), (True,(42,72))]:
+    y = L-4.3 if rear_end else 5
     for z in heights:
-        def place(shape):
-            item = shape.copy()
-            if rear_end:
-                item = item.mirror(V(),V(0,1,0))
-            item.translate(V(0,L if rear_end else 0,z))
-            return item
-
-        block = place(pad)
-        left = left.fuse(block.common(box(-20,0,-1,L+1,0,100))).fuse(place(pin))
-        right = right.fuse(block.common(box(0,20,-1,L+1,0,100))).cut(place(socket_cut))
+        pin = cyl(2,(-.2,y,z),(6.3,y,z)).fuse(
+            Part.makeCone(2,1.3,.7,V(6.3,y,z),V(1,0,0)))
+        socket_cut = cyl(2.25,(-1,y,z),(7.6,y,z))
+        if rear_end:
+            socket_cut = box(-1,7.6,y-.5,y+.5,z-2.25,z+2.25)
+            for offset in (-.5,.5):
+                socket_cut = socket_cut.fuse(cyl(2.25,(-1,y+offset,z),(7.6,y+offset,z)))
+        left = left.fuse(pin)
+        right = right.cut(socket_cut)
 
 # Use the same refined solids for the assembly, clearance checks and print.
 parts['left'] = print_part('left',left,-1,logo=left_logo)
 parts['right'] = print_part('right',right,1,logo=right_logo)
-for name,a,b in [('front_base',0,135),('rear_base',135,L)]:
-    parts[name] = floor.common(box(-80,80,a,b,0,10))
-    print_part(name,parts[name])
+
+# Sliding keys at the ends of the seam. The waist at both faces captures
+# vertical movement, while the 45 degree flanks print directly on the bed.
+for x in (-61.5,61.5):
+    pad = prism([(119,4),(123,8),(147,8),(151,4)],'yz',x-6.5,x+6.5)
+    floor = floor.fuse(pad)
+front_base = floor.common(box(-80,80,0,135,0,90))
+rear_base = floor.common(box(-80,80,135,L,0,90))
+
+
+def base_key(x, direction, clearance=0):
+    w = 2.2 + clearance
+    profile = [(x-w,2),(x+w,2),(x+w+2,4),(x+w+2,6),
+               (x+w,8),(x-w,8),(x-w-2,6),(x-w-2,4)]
+    return prism(profile,'xz',135-direction,135+direction*(10+2*clearance))
+
+
+front_base = front_base.fuse(base_key(-61.5,1)).cut(base_key(61.5,-1,.35))
+rear_base = rear_base.fuse(base_key(61.5,-1)).cut(base_key(-61.5,1,.35))
+parts['front_base'] = print_part('front_base',front_base)
+parts['rear_base'] = print_part('rear_base',rear_base)
 
 parts["splice"] = splice
 
@@ -354,12 +373,14 @@ print("Cable path %.2f mm, HDMI gap %.2f mm, solids %d" % (
     lead.Volume/(math.pi*wire**2), hdmi.distToShape(usb_c.fuse(lead))[0],len(lead.Solids)))
 hardware = dict(glass=glass,driver=driver,pi=pi,ports=ports,gpio=gpio,power=usb_c,hdmi=hdmi,
                 socket=socket,lead=lead,posts=Part.makeCompound(pads),buttons=Part.makeCompound(buttons))
-hardware['straps'] = Part.makeCompound(straps)
+
 # Check separate buttons as well as fitted assemblies.
 for i,button in enumerate(buttons):
     for other in buttons[:i]:
         if button.distToShape(other)[0] < 1:
             raise ValueError("Button bodies too close")
+for name in ('bridge_front','bridge_rear','socket_plate'):
+    hardware[name] = parts.pop(name)
 for name, item in hardware.items():
     for other, fixed in {**parts,**hardware}.items():
         if other == name or (other in hardware and other < name):
