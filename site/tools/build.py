@@ -163,7 +163,7 @@ def vendor():
     packages.mkdir()
     (packages / "package.json").write_text("{}")
     subprocess.run(["npm", "install", "--silent", "--ignore-scripts", "three@0.187.0",
-                    "@fontsource-variable/instrument-sans@5.2.8"], cwd=packages, check=True)
+                    "@fontsource/departure-mono@5.2.2"], cwd=packages, check=True)
     used = sorted(set(re.findall(r"THREE\.(\w+)", (root / "site/main.js").read_text())))
     (packages / "entry.js").write_text(
         "export { %s } from 'three';\n" % ", ".join(used)
@@ -171,9 +171,9 @@ def vendor():
         + "export { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\n")
     subprocess.run(["npx", "--yes", "esbuild@0.25", "entry.js", "--bundle", "--minify", "--format=esm",
                     "--legal-comments=inline", "--outfile=" + str(assets / "three.js")], cwd=packages, check=True)
-    fonts = packages / "node_modules/@fontsource-variable/instrument-sans"
-    (assets / "instrument-sans.woff2").write_bytes(
-        (fonts / "files/instrument-sans-latin-wght-normal.woff2").read_bytes())
+    fonts = packages / "node_modules/@fontsource/departure-mono"
+    (assets / "departure-mono.woff2").write_bytes(
+        (fonts / "files/departure-mono-latin-400-normal.woff2").read_bytes())
 
     zig = Path(re.search(r'lib_dir\W+"([^"]+)"', subprocess.run(
         ["zig", "env"], capture_output=True, text=True, check=True).stdout)[1])
@@ -181,7 +181,7 @@ def vendor():
     notices = [
         ("VOID: game, cabinet, artwork and website", root / "LICENSE"),
         ("three.js (assets/three.js)", packages / "node_modules/three/LICENSE"),
-        ("Instrument Sans (assets/instrument-sans.woff2)", fonts / "LICENSE"),
+        ("Departure Mono (assets/departure-mono.woff2)", fonts / "LICENSE"),
         ("wasi-libc (in assets/void.wasm)", libc / "LICENSE-MIT"),
         ("cloudlibc, part of wasi-libc (in assets/void.wasm)", libc / "libc-bottom-half/cloudlibc/LICENSE"),
         ("musl, part of wasi-libc (in assets/void.wasm)", libc / "libc-top-half/musl/COPYRIGHT"),
