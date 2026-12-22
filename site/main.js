@@ -1,6 +1,7 @@
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+// A bundle of the three.js parts named below. After using a new one, run
+// python3 site/tools/build.py vendor
+import * as THREE from './assets/three.js';
+import { GLTFLoader, MeshoptDecoder } from './assets/three.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#space');

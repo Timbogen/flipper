@@ -1,5 +1,6 @@
 /* 1-bit, like the game: black, white and the red of the launch button.
    Pixel type is 6.25 cells high, so its sizes are multiples of 6.25px. */
+@font-face { font-family: "Instrument Sans Variable"; src: url(assets/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: "VOID Pixel"; src: url(assets/void.woff) format("woff"); font-display: block; }
 :root { color-scheme: dark; --ink: #fff; --dim: #b4b4b8; --line: #3a3a3e; --red: #d3151b; --gut: max(5vw, 20px); }
 * { box-sizing: border-box; min-width: 0; }
@@ -87,6 +88,14 @@ td, .note { color: var(--dim); }
 footer { position: relative; min-height: 90svh; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 34px; padding: 0 var(--gut) 60px; overflow: clip; }
 footer .planet { position: absolute; width: min(62svh, 64vw); aspect-ratio: 1; left: 50%; top: 5svh; translate: -50% 0; }
 footer .mark { width: min(70vw, 340px); }
+.small { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; font-size: 15px; }
+.small a { padding: 8px 0; }
+
+.legal { padding-top: 130px; max-width: 860px; }
+.legal h2 { margin-top: 90px; }
+.legal h2:first-child { margin-top: 0; }
+.legal h3 { margin-top: 40px; }
+.legal address { font-style: normal; margin-bottom: 1.1em; }
 
 /* Without WebGL the page keeps its two grounds and drops the empty stages. */
 .flat .stage, .flat .cabinet, .flat [data-play], .flat #play { display: none; }

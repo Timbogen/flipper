@@ -1,0 +1,37 @@
+# Adds the licence texts and source code of the GPL and other free software in
+# the image to releases that were published without them. New releases get both
+# from release.yml. Runs once when this file reaches main, or by hand.
+name: Release sources
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/sources.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [v0.1.0, v0.1.1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Use the configuration of ${{ matrix.tag }}
+        run: git checkout "${{ matrix.tag }}" -- os/external game
+
+      - name: Collect
+        run: os/build.sh "${{ matrix.tag }}" sources
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ matrix.tag }}" os/output/flipper-${{ matrix.tag }}-licenses.tar.gz os/output/flipper-${{ matrix.tag }}-sources.tar --clobber

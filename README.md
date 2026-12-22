@@ -16,8 +16,8 @@ are the table.
 ## Website
 
 [site/](site/index.html) is a static product page. It shows the cabinet from the
-CAD meshes and runs `game/flipper.c` as WebAssembly on its screen. three.js and
-the text font load from jsDelivr. Preview it with
+CAD meshes and runs `game/flipper.c` as WebAssembly on its screen. It loads
+nothing from other servers. Preview it with
 
 ```sh
 python3 -m http.server 8123 --directory site
@@ -133,3 +133,10 @@ one ball remains. Only the last drain costs a ball.
 make -C game test
 ./game/flipper --screenshot /tmp/void.bmp
 ```
+
+## Licence
+
+VOID is released under the [MIT licence](LICENSE). The website lists the
+libraries and font it includes in [licenses.txt](site/licenses.txt). The SD card
+image also contains Linux and other free software under their own licences. Each
+release carries their licence texts and source code as separate downloads.

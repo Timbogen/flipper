@@ -8,14 +8,8 @@
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Crect x='-32' y='-32' width='64' height='64' rx='14'/%3E%3Cg fill='none' stroke='%23fff'%3E%3Ccircle r='15' stroke-width='6'/%3E%3Cellipse rx='28' ry='5' stroke-width='3' transform='matrix(1 -.4 0 1 0 0)'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="assets/void.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@5.2.8/index.css">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">
-{"imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
-}}
-</script>
+<link rel="modulepreload" href="assets/three.js">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -122,7 +116,7 @@
 
   <section id="build">
     <h2>Build your own</h2>
-    <p class="wide">VOID is a personal prototype and isn't for sale. The print files, parts list and software are on GitHub, so you can make one with a 3D printer and a soldering iron.</p>
+    <p class="wide">VOID is a personal prototype and isn't for sale. The print files, parts list and software are on GitHub, free to use and change under the MIT licence. You need a 3D printer and a soldering iron.</p>
     <ul class="figures">
       <li><b>368 g</b>of black and white PETG</li>
       <li><b>11 h 18</b>of printing on four plates</li>
@@ -159,6 +153,11 @@
   <div class="planet" data-planet></div>
   <svg class="mark" role="img" aria-label="VOID"><use href="#wordmark"/></svg>
   <a class="pill" href="https://github.com/Timbogen/flipper">See it on GitHub</a>
+  <nav class="small" aria-label="Legal">
+    <a href="legal.html">Impressum</a>
+    <a href="legal.html#privacy">Privacy</a>
+    <a href="licenses.txt">Licences</a>
+  </nav>
 </footer>
 
 <script type="module" src="main.js"></script>

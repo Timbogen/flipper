@@ -1,7 +1,7 @@
 """Regenerate site/assets from the CAD meshes, the game source and docs/.
 
-Needs zig, node, cwebp, NumPy and fontTools. Run cad/elecrow.py first so
-cad/build/10.1 exists. Usage: python3 site/tools/build.py [game font model shots]
+Needs zig, node, npm, cwebp, NumPy and fontTools. Run cad/elecrow.py first so
+cad/build/10.1 exists. Usage: python3 site/tools/build.py [game font model shots vendor]
 """
 import json
 import re
@@ -156,5 +156,43 @@ def shots():
                         root / f"docs/{name}.png", "-o", assets / f"{name}.webp"], check=True)
 
 
-for step in sys.argv[1:] or ["game", "font", "model", "shots"]:
-    {"game": game, "font": font, "model": model, "shots": shots}[step]()
+
+def vendor():
+    """three.js and the text font, served from the site instead of a CDN."""
+    packages = tmp / "vendor"
+    packages.mkdir()
+    (packages / "package.json").write_text("{}")
+    subprocess.run(["npm", "install", "--silent", "--ignore-scripts", "three@0.187.0",
+                    "@fontsource-variable/instrument-sans@5.2.8"], cwd=packages, check=True)
+    used = sorted(set(re.findall(r"THREE\.(\w+)", (root / "site/main.js").read_text())))
+    (packages / "entry.js").write_text(
+        "export { %s } from 'three';\n" % ", ".join(used)
+        + "export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\n"
+        + "export { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\n")
+    subprocess.run(["npx", "--yes", "esbuild@0.25", "entry.js", "--bundle", "--minify", "--format=esm",
+                    "--legal-comments=inline", "--outfile=" + str(assets / "three.js")], cwd=packages, check=True)
+    fonts = packages / "node_modules/@fontsource-variable/instrument-sans"
+    (assets / "instrument-sans.woff2").write_bytes(
+        (fonts / "files/instrument-sans-latin-wght-normal.woff2").read_bytes())
+
+    zig = Path(re.search(r'lib_dir\W+"([^"]+)"', subprocess.run(
+        ["zig", "env"], capture_output=True, text=True, check=True).stdout)[1])
+    libc = zig / "libc/wasi"
+    notices = [
+        ("VOID: game, cabinet, artwork and website", root / "LICENSE"),
+        ("three.js (assets/three.js)", packages / "node_modules/three/LICENSE"),
+        ("Instrument Sans (assets/instrument-sans.woff2)", fonts / "LICENSE"),
+        ("wasi-libc (in assets/void.wasm)", libc / "LICENSE-MIT"),
+        ("cloudlibc, part of wasi-libc (in assets/void.wasm)", libc / "libc-bottom-half/cloudlibc/LICENSE"),
+        ("musl, part of wasi-libc (in assets/void.wasm)", libc / "libc-top-half/musl/COPYRIGHT"),
+    ]
+    mit = (root / "LICENSE").read_text().split("\n\n", 2)[2]
+    text = "".join("%s\n%s\n\n%s\n\n\n" % (name, "=" * len(name), path.read_text().strip()) for name, path in notices)
+    for name, owner in (("meshoptimizer decoder (in assets/three.js)", "Copyright (c) 2016-2026 Arseny Kapoulkine"),
+                        ("Zig runtime (in assets/void.wasm)", "Copyright (c) Zig contributors")):
+        text += "%s\n%s\n\nMIT License\n\n%s\n\n%s\n\n" % (name, "=" * len(name), owner, mit)
+    (root / "site/licenses.txt").write_text(text)
+
+
+for step in sys.argv[1:] or ["game", "font", "model", "shots", "vendor"]:
+    {"game": game, "font": font, "model": model, "shots": shots, "vendor": vendor}[step]()

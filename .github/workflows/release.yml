@@ -49,3 +49,5 @@ jobs:
           files: |
             os/output/flipper-${{ github.ref_name }}.raucb
             os/output/flipper-${{ github.ref_name }}.img.xz
+            os/output/flipper-${{ github.ref_name }}-licenses.tar.gz
+            os/output/flipper-${{ github.ref_name }}-sources.tar
