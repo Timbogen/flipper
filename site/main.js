@@ -177,6 +177,8 @@ function stippleHeader() {
   $('.bar').style.setProperty('--dots', `url(${tile.toDataURL()})`);
 }
 stippleHeader();
+new IntersectionObserver(([big]) => $('.bar').classList.toggle('start', big.isIntersecting), { rootMargin: '-76px 0px 0px' })
+  .observe($('.hero .mark'));
 
 // Tablets and phones: the section links fold into a menu under the header.
 {

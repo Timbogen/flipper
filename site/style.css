@@ -24,6 +24,9 @@ p { margin: 0 0 1.1em; max-width: 34em; text-wrap: pretty; }
 .bar { position: fixed; inset: 0 0 auto; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 10px max(var(--gut), 50% - 720px + var(--gut)); background: #000; color: #fff; }
 .bar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 36px; background: var(--dots) 0 0 / auto 100% repeat-x; image-rendering: pixelated; pointer-events: none; }
 .bar .mark { width: 108px; }
+/* The small wordmark waits until the big one has left the screen. */
+.bar > a { transition: opacity .25s, visibility .25s; }
+.bar.start:not(:has([aria-expanded=true])) > a { opacity: 0; visibility: hidden; }
 .bar nav { display: flex; gap: 6px; }
 .bar nav a { padding: 10px 12px; text-decoration: none; }
 .bar nav a:hover { text-decoration: underline; }
@@ -129,16 +132,18 @@ footer .mark { width: min(70vw, 340px); }
   section { padding-block: 72px; }
   .split, .flip { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; }
   .flip .words { order: 0; }
-  .stage { height: 58svh; min-height: 380px; }
+  .split { --stage: max(58svh, 380px); }
+  .stage { height: var(--stage); min-height: 380px; }
   #play { padding-block: 72px; }
-  .hero { padding-top: 96px; }
-  .hero .planet { width: 96vw; right: -8vw; top: auto; bottom: 8svh; translate: none; }
+  .hero { --planet: min(96vw, var(--stage)); padding-top: 104px; }
+  .hero .planet { width: var(--planet); right: calc(40vw - var(--planet) / 2); top: auto; bottom: calc(40px + (var(--stage) - var(--planet)) / 2); translate: none; }
   .lead { font-size: 16.5px; line-height: 1.6; max-width: 24em; }
   [data-slot=play] { height: 66svh; }
   .paper { padding-block: 150px; }
   .trio, .columns { grid-template-columns: minmax(0, 1fr); gap: 52px; }
   .figures { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-block: 44px 60px; }
 }
+@media (max-height: 700px) { .hero { padding-top: 112px; } }
 @media (pointer: coarse) { .keys { display: none; } }
 @media (hover: hover) and (pointer: fine) and (min-width: 821px) { .pads { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #space, .tags span, .bar #menu { transition: none !important; } }
