@@ -60,7 +60,9 @@ for name, material in [("glass", glass), ("driver", black), ("pi", green),
 load("screen", screen, 134 if exploded else 0)
 if not args.assembly:
     load("foam", black, 189 if exploded else 0)
-if args.assembly != "open":
+if args.assembly == "open":
+    load("bridge_rear", gold, offset=-48)
+else:
     for name in ("bridge_front", "bridge_rear"):
         load(name, gold if underside else petg, 52 if exploded else 0)
 

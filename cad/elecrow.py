@@ -227,16 +227,19 @@ def end_pose(item, rear_end):
 
 # Keep 0.25 mm free for sliding with a 0.4 mm gasket.
 seat_z = -post_depth-.25
-# Make the end rail continuous to each print bed face. The sloping
-# webs carry the display seats and the thicker bridge seat inward.
+
+
+def screw_bridge(pitch, z):
+    end = pitch/2+6
+    bar = rounded_box(-end,end,21,30,z-5,z,1.8)
+    for x in (-pitch/2,pitch/2):
+        bar = bar.cut(cyl(1.75,(x,25.5,z-6),(x,25.5,z+1)))
+    return bevel_faces(bar,.25,z-5,z)
+
+
+# Keep the rear centre open while the shells slide over the short USB lead.
+# Its return leg runs above the longer, recessed scoreboard bridge.
 rail = box(-70,70,-4,11.45,seat_z-3,-lip+.1)
-rail = rail.fuse(prism([(-44,10),(-23.5,30.5),(23.5,30.5),(44,10)],'xy',seat_z-3,-13))
-bridge = rounded_box(-21,21,21,30,seat_z-8,seat_z-3,1.8)
-for x in (-15,15):
-    rail = rail.cut(cyl(2,(x,25.5,seat_z-4),(x,25.5,seat_z+3.5)))
-    bridge = bridge.cut(cyl(1.75,(x,25.5,seat_z-9),(x,25.5,seat_z-2)))
-bridge = bevel_faces(bridge,.25,seat_z-8,seat_z-3)
-print_part('bridge',bridge)
 for x,spacing in post_columns:
     v = mid-spacing/2
     reach = v+4.5
@@ -246,13 +249,34 @@ for x,spacing in post_columns:
         web = web.mirror(V(),V(1,0,0))
     rail = rail.fuse(web).cut(cyl(1.6,(x,v,seat_z-4),(x,v,seat_z+1)))
 for rear_end in (False,True):
-    support = end_pose(rail,rear_end).common(envelope)
+    if rear_end:
+        pitch, z = 52, -46
+        support = rail.cut(box(-21,21,-5,12,-30,1))
+        cheek = prism([(21,-4),(58,-4),(32,30.5),(21,30.5)],'xy',z,-13)
+        support = support.fuse(cheek).fuse(cheek.mirror(V(),V(1,0,0)))
+    else:
+        pitch, z = 30, seat_z-3
+        support = rail.fuse(prism([(-44,10),(-23.5,30.5),(23.5,30.5),(44,10)],'xy',z,-13))
+    for x in (-pitch/2,pitch/2):
+        support = support.cut(cyl(2,(x,25.5,z-1),(x,25.5,z+6.5)))
+    support = end_pose(support,rear_end).common(envelope)
     if not rear_end:
-        # Preserve the snap-in wall thickness and clearance behind the buttons.
         for x in (-front_x,front_x):
             support = support.cut(cyl(15.5,(x,-1,front_z),(x,46,front_z)))
     shell = shell.fuse(support)
-    parts['bridge_rear' if rear_end else 'bridge_front'] = end_pose(bridge,rear_end)
+    name = 'bridge_rear' if rear_end else 'bridge_front'
+    bar = print_part(name,screw_bridge(pitch,z))
+    parts[name] = end_pose(bar,rear_end)
+    save(parts[name],build/(name+'.stl'))
+
+# Side-wall shelves back up the middle edges without preloading the panel.
+# Stop outside the HDMI adapter and keep the power plug accessible below.
+for side in (-1,1):
+    a,b = sorted((side*70,side*56))
+    shelf = box(a,b,mid-16,mid+16,-16,-11)
+    shelf = shelf.makeChamfer(.8,shelf.Edges)
+    shell = shell.fuse(slope(shelf))
+
 # Side-opening guides capture the original USB-C bracket when the case closes.
 guide = box(16,25,L-14,L-2,10,34.6).cut(box(15,21.35,L-11.15,L,13.2,33.8))
 guide = guide.fuse(prism([(24,L-14),(25,L-14),(38,L-2),(24,L-2)],'xy',10,34.6))
@@ -281,6 +305,9 @@ for rear_end,lo,hi in [(False,6,48),(True,35,78)]:
 
 left = shell.common(box(-80,0,-1,300,bottom-1,100))
 right = shell.common(box(0,80,-1,300,bottom-1,100))
+# Trim 1 mm off the START-side block along the full post travel.
+# Leave the screw bridge seat intact below the display post.
+left = left.cut(slope(box(-26,1,29.5,31,seat_z,-12)))
 for rear_end, heights in [(False,(13,42)), (True,(42,72))]:
     y = L-4.3 if rear_end else 5
     for z in heights:
@@ -373,6 +400,18 @@ print("Cable path %.2f mm, HDMI gap %.2f mm, solids %d" % (
     lead.Volume/(math.pi*wire**2), hdmi.distToShape(usb_c.fuse(lead))[0],len(lead.Solids)))
 hardware = dict(glass=glass,driver=driver,pi=pi,ports=ports,gpio=gpio,power=usb_c,hdmi=hdmi,
                 socket=socket,lead=lead,posts=Part.makeCompound(pads),buttons=Part.makeCompound(buttons))
+
+# Estimated space for the short display USB cable, measured from the
+# glass edge. Leave the lower outside corner free for the alignment rib.
+edge = mid-glass_l/2
+loop = prism([(edge,-11),(edge,-34),(edge+10,-44),(46,-44),(46,-11)],
+             'yz',-19,18)
+loop = loop.fuse(box(6,17,45,50,-18,-11)).fuse(box(-18,0,45,80,-42,-32))
+loop = end_pose(loop,True)
+for name in ('left','right','bridge_rear','socket_plate','socket','lead','posts'):
+    fixed = parts[name] if name in parts else hardware[name]
+    if loop.common(fixed).Volume > .01:
+        raise ValueError(f'Display USB cable fouls {name}')
 
 # Check separate buttons as well as fitted assemblies.
 for i,button in enumerate(buttons):
