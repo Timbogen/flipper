@@ -57,7 +57,7 @@ static int autopilot(double dt) {
     return mask;
 }
 
-void EXPORT(frame)(double dt) {
+static void play(double dt) {
     dt = clampd(dt, 0, .05);
     int now = pilot ? autopilot(dt) : held;
     if ((now & LAUNCH) && in_lane()) charge = fmin(1, charge + dt / LAUNCH_CHARGE_TIME);
@@ -69,5 +69,15 @@ void EXPORT(frame)(double dt) {
     }
     shown = now;
     for (acc += dt; acc >= SUB_DT; acc -= SUB_DT) step(SUB_DT);
+}
+
+void EXPORT(frame)(double dt) {
+    play(dt);
+    render(charge);
+}
+
+// Play ahead without drawing, for a first picture with a ball in play.
+void EXPORT(skip)(int frames) {
+    while (frames-- > 0) play(1.0 / 60);
     render(charge);
 }

@@ -9,10 +9,20 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Crect x='-32' y='-32' width='64' height='64' rx='14'/%3E%3Cg fill='none' stroke='%23fff'%3E%3Ccircle r='15' stroke-width='6'/%3E%3Cellipse rx='28' ry='5' stroke-width='3' transform='matrix(1 -.4 0 1 0 0)'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="assets/void.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="preload" href="assets/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="assets/three.js">
+<link rel="preload" href="assets/void.wasm" as="fetch" crossorigin>
+<link rel="preload" href="assets/void.glb" as="fetch" crossorigin>
+<script>
+  // Hold the page still until the cabinet is there, but never for long.
+  document.documentElement.classList.add('loading');
+  if (!location.hash) document.documentElement.classList.add('locked');
+  setTimeout(() => document.documentElement.classList.remove('locked'), 8000);
+</script>
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
+<div class="loader" role="status">Loading<i></i></div>
 
 <svg class="defs" aria-hidden="true">
   <symbol id="wordmark" viewBox="108 -33 356 66">
@@ -163,6 +173,6 @@
   </nav>
 </footer>
 
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js" onerror="document.documentElement.className = 'flat'"></script>
 </body>
 </html>

@@ -18,14 +18,12 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 // game/flipper.c compiled to WebAssembly. See tools/web.c.
 const W = 720, H = 1540, LEFT = 1, RIGHT = 2, START = 4, LAUNCH = 8;
 async function loadGame() {
-  const bytes = await (await fetch('assets/void.wasm')).arrayBuffer();
   const wasi = new Proxy({}, { get: () => () => 8 });   // no files, no clock
-  const { instance } = await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi });
+  const { instance } = await WebAssembly.instantiateStreaming(fetch('assets/void.wasm'), { wasi_snapshot_preview1: wasi });
   const game = instance.exports;
   game._initialize?.();
   game.init();
-  // Skip ahead so the first picture has a ball in play.
-  for (let i = 0; i < 150; i++) game.frame(1 / 60);
+  game.skip(150);
   return game;
 }
 
@@ -401,11 +399,15 @@ async function main() {
     renderer.render(backdrop, camera);
     for (const v of seen) draw(v, clock);
   }
-  requestAnimationFrame(tick);
+  // Prepare the shaders in the background, so that the loading bar keeps moving.
+  await Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(backdrop, camera)]);
+  last = performance.now();
+  tick(last);
+  document.documentElement.classList.remove('loading', 'locked');
   document.documentElement.classList.add('ready');
 }
 
 main().catch((error) => {
   console.error(error);
-  document.documentElement.classList.add('flat');
+  document.documentElement.className = 'flat';
 });
