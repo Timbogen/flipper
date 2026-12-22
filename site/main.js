@@ -174,6 +174,17 @@ function stippleHeader() {
 }
 stippleHeader();
 
+// Tablets and phones: the section links fold into a menu under the header.
+{
+  const burger = $('.burger');
+  const open = (on) => burger.setAttribute('aria-expanded', on);
+  const isOpen = () => burger.getAttribute('aria-expanded') === 'true';
+  burger.addEventListener('click', () => open(!isOpen()));
+  $('#menu').addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) { open(false); burger.focus(); } });
+  $('.bar').addEventListener('focusout', (e) => { if (e.relatedTarget && !e.relatedTarget.closest('.bar')) open(false); });
+}
+
 async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.autoClear = false;

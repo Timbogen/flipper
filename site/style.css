@@ -25,6 +25,7 @@ p { margin: 0 0 1.1em; max-width: 34em; text-wrap: pretty; }
 .bar nav { display: flex; gap: 6px; }
 .bar nav a { padding: 10px 12px; text-decoration: none; }
 .bar nav a:hover { text-decoration: underline; }
+.burger { display: none; }
 
 section { position: relative; padding: 110px var(--gut); max-width: 1440px; margin-inline: auto; }
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 5vw; align-items: center; min-height: 100svh; }
@@ -106,12 +107,21 @@ footer .mark { width: min(70vw, 340px); }
 .flat .bar [href="#play"] { display: none; }
 .flat .paper { background: #fff; max-width: none; }
 
+@media (max-width: 1200px) { .figures b { font-size: 50px; } }
 @media (max-width: 1080px) {
   h2 { font-size: 37.5px; }
-  .figures b { font-size: 50px; }
+
+  html:has(.burger[aria-expanded=true]) { overflow: hidden; }
+  .burger { display: grid; place-items: center; width: 48px; height: 48px; margin: -4px -10px -4px 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+  .burger svg { width: 27px; height: 27px; }
+  .burger .cross, [aria-expanded=true] .bars { display: none; }
+  [aria-expanded=true] .cross { display: inline; }
+  .bar #menu { position: absolute; inset: 100% 0 auto; flex-direction: column; gap: 0; height: calc(100dvh - 60px); overflow-y: auto; padding: 10px var(--gut) 24px; background: #000; visibility: hidden; clip-path: inset(0 0 100%); transition: clip-path .28s steps(9), visibility 0s .28s; }
+  .bar [aria-expanded=true] + #menu { visibility: visible; clip-path: inset(0); transition: clip-path .28s steps(9); }
+  .bar #menu a { padding: 20px 0 14px; font: 50px/1 "VOID Pixel", monospace; text-transform: uppercase; -webkit-font-smoothing: none; }
+  .bar #menu a + a { border-top: 1px solid var(--line); }
 }
 @media (max-width: 820px) {
-  .bar nav a { padding: 10px 7px; }
   .bar .mark { width: 78px; }
   section { padding-block: 72px; }
   .split, .flip { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; }
@@ -126,7 +136,6 @@ footer .mark { width: min(70vw, 340px); }
   .trio, .columns { grid-template-columns: minmax(0, 1fr); gap: 52px; }
   .figures { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-block: 44px 60px; }
 }
-@media (max-width: 480px) { .bar nav { gap: 0; } .bar nav [href="#missions"] { display: none; } }
 @media (pointer: coarse) { .keys { display: none; } }
 @media (hover: hover) and (pointer: fine) and (min-width: 821px) { .pads { display: none; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #space, .tags span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #space, .tags span, .bar #menu { transition: none !important; } }
