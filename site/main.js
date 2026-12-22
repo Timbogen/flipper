@@ -6,6 +6,10 @@ import { GLTFLoader, MeshoptDecoder } from './assets/three.js';
 const $ = (s) => document.querySelector(s);
 const canvas = $('#space');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Phones scroll the page before scripts hear about it, so a canvas fixed to the
+// screen lags behind. There it is part of the page instead, OVER px taller at
+// both ends, and moves along whenever a frame is drawn.
+const touch = matchMedia('(pointer: coarse)').matches, OVER = 160;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -44,7 +48,7 @@ const space = new THREE.ShaderMaterial({
     }
     void main() {
       ivec2 c = ivec2(floor(vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / cell));
-      ivec2 s = c + ivec2(0, int(scroll * .35 / cell));
+      ivec2 s = c + ivec2(0, int(scroll / cell));
       float star = noise(s), lit = 0.;
       if (star < .0008 && sin(time * .7 + star * 90000.) > -.75) lit = 1.;
       // No stars behind text.
@@ -219,13 +223,13 @@ async function main() {
   const viewMm = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(15));
 
   const slots = Object.fromEntries([...document.querySelectorAll('[data-slot]')].map((el) => [el.dataset.slot, el]));
-  const planets = [...document.querySelectorAll('[data-planet]')], paper = $('[data-paper]');
+  const planets = [...document.querySelectorAll('[data-planet]')], paper = $('[data-paper]'), footer = $('footer');
   const texts = document.querySelectorAll('.words, .trio, .wide, .figures, .columns, .note, main > section > h2');
   const tags = $('#tags');
   const tagEls = tagged.map(([name]) => { const s = document.createElement('span'); s.textContent = name; tags.append(s); return s; });
   const wide = matchMedia('(min-width: 821px)');
 
-  let vw = 0, vh = 0;
+  let vw = 0, vh = 0, top = 0;   // the canvas: its size and its upper edge on the screen
   function resize() {
     vw = canvas.clientWidth; vh = canvas.clientHeight;
     const ratio = Math.min(devicePixelRatio, 2);
@@ -249,7 +253,7 @@ async function main() {
     });
     for (const end of ['pointerup', 'pointercancel']) el.addEventListener(end, () => { turn.held = false; });
   }
-  if (!calm) addEventListener('pointermove', (e) => { tilt.tx = e.clientX / vw - .5; tilt.ty = e.clientY / vh - .5; });
+  if (!calm && !touch) addEventListener('pointermove', (e) => { tilt.tx = e.clientX / vw - .5; tilt.ty = e.clientY / vh - .5; });
 
   // ------------------------------------------------------------ controls
   let human = false, held = 0;
@@ -300,7 +304,7 @@ async function main() {
     const room = name === 'inside' && !wide.matches ? .8 : 1;   // leave a margin for the tags
     let explode = p.explode;
     if (explode && !calm) explode = smooth(.95, .3, Math.abs(r.top + r.height / 2 - innerHeight / 2) / innerHeight);
-    return { x: r.left + r.width * room / 2 + (name === 'inside' && wide.matches ? -r.width * .05 : 0), y: r.top + r.height / 2,
+    return { x: r.left + r.width * room / 2 + (name === 'inside' && wide.matches ? -r.width * .05 : 0), y: r.top - top + r.height / 2,
       scale: Math.min(r.width * room / p.fit[0], r.height / p.fit[1]), yaw: p.yaw, pitch: p.pitch, explode, name };
   }
   function between(a, b) {
@@ -328,7 +332,7 @@ async function main() {
     tagged.forEach(([, layer, x, y, z], i) => {
       point.set(x, y, z);
       cabinet.groups[layer].localToWorld(point).project(camera);
-      const px = (point.x + 1) / 2 * vw - r.left, py = (1 - point.y) / 2 * vh - r.top, el = tagEls[i];
+      const px = (point.x + 1) / 2 * vw - r.left, py = (1 - point.y) / 2 * vh + top - r.top, el = tagEls[i];
       el.style.setProperty('--w', Math.max(12, r.width - px - el.lastTextWidth) + 'px');
       el.style.transform = `translateY(${Math.round(py - 9)}px)`;
     });
@@ -350,18 +354,27 @@ async function main() {
     tilt.x += (tilt.tx - tilt.x) * ease; tilt.y += (tilt.ty - tilt.y) * ease;
     if (!turn.held) { turn.x -= turn.x * ease * .5; turn.y -= turn.y * ease * .5; }
 
+    // Whole cells keep the grain still while the canvas moves over the page.
+    let start = 0;
+    if (touch) {
+      const end = footer.getBoundingClientRect().bottom + scrollY - vh;
+      start = Math.floor(clamp(scrollY - OVER, 0, end) / 2) * 2;
+      top = start - scrollY;
+      canvas.style.transform = `translateY(${start}px)`;
+    }
+
     // Where the cabinet is needed right now.
     const views = [];
     for (const [a, b] of pairs) {
       const A = place(a), B = place(b);
-      if (wide.matches) views.push(between(A, B)); else views.push(A, B);
+      if (wide.matches && !touch) views.push(between(A, B)); else views.push(A, B);
     }
     const seen = views.filter((v) => { const m = v.scale * 300; return v.y > -m && v.y < vh + m; });
 
     // A visitor's game waits while they read elsewhere.
     if (seen.length && (human ? playable() : !calm)) {
       owed += dt;
-      if (owed > 1 / 75) { game.frame(owed); owed = 0; showGame(); }
+      if (owed > (touch && !human ? 1 / 40 : 1 / 75)) { game.frame(owed); owed = 0; showGame(); }
     }
     const down = game.buttons();
     for (const m of cabinet.moving) {
@@ -370,19 +383,19 @@ async function main() {
     }
 
     const u = space.uniforms, ratio = renderer.getPixelRatio();
-    u.time.value = clock; u.scroll.value = scrollY * ratio;
+    u.time.value = clock; u.scroll.value = (touch ? start : scrollY * .35) * ratio;
     planets.forEach((el, i) => {
-      const r = el.getBoundingClientRect(), drift = i ? 0 : scrollY * .25;
-      u.planets.value[i].set((r.left + r.width / 2 - tilt.x * 14) * ratio, (r.top + r.height / 2 + drift - tilt.y * 14) * ratio, r.width / 2 * ratio);
+      const r = el.getBoundingClientRect(), drift = i || touch ? 0 : scrollY * .25;
+      u.planets.value[i].set((r.left + r.width / 2 - tilt.x * 14) * ratio, (r.top - top + r.height / 2 + drift - tilt.y * 14) * ratio, r.width / 2 * ratio);
     });
     let hole = 0;
     for (const el of texts) {
       const r = el.getBoundingClientRect();
-      if (hole < 8 && r.bottom > 0 && r.top < vh) u.quiet.value[hole++].set(r.left - 12, r.top - 12, r.right + 12, r.bottom + 12).multiplyScalar(ratio);
+      if (hole < 8 && r.bottom > top && r.top < top + vh) u.quiet.value[hole++].set(r.left - 12, r.top - top - 12, r.right + 12, r.bottom - top + 12).multiplyScalar(ratio);
     }
     while (hole < 8) u.quiet.value[hole++].set(0, 0, 0, 0);
     const p = paper.getBoundingClientRect();
-    u.paper.value.set(p.top * ratio, p.bottom * ratio);
+    u.paper.value.set((p.top - top) * ratio, (p.bottom - top) * ratio);
     renderer.render(backdrop, camera);
     for (const v of seen) draw(v, clock);
   }
