@@ -10,6 +10,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // screen lags behind. There it is part of the page instead, OVER px taller at
 // both ends, and moves along whenever a frame is drawn.
 const touch = matchMedia('(pointer: coarse)').matches, OVER = 160;
+document.documentElement.classList.toggle('touch', touch);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -303,7 +304,11 @@ async function main() {
     const r = slots[name].getBoundingClientRect(), p = poses[name];
     const room = name === 'inside' && !wide.matches ? .8 : 1;   // leave a margin for the tags
     let explode = p.explode;
-    if (explode && !calm) explode = smooth(.95, .3, Math.abs(r.top + r.height / 2 - innerHeight / 2) / innerHeight);
+    if (explode && !calm) {
+      // Comes apart once half of it is in view, and stays apart until it leaves.
+      const off = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
+      explode = off > 0 ? smooth(.52, .1, off) : smooth(.95, .3, -off);
+    }
     return { x: r.left + r.width * room / 2 + (name === 'inside' && wide.matches ? -r.width * .05 : 0), y: r.top - top + r.height / 2,
       scale: Math.min(r.width * room / p.fit[0], r.height / p.fit[1]), yaw: p.yaw, pitch: p.pitch, explode, name };
   }
