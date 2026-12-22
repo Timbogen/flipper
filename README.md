@@ -13,6 +13,19 @@ are the table.
 
 <img src="cad/preview/elecrow.png" width="410" alt="VOID in the 10.1-inch tabletop cabinet"> <img src="cad/preview/elecrow-exploded.png" width="290" alt="Cabinet shell, display assembly, screw bridges and vented base">
 
+## Website
+
+[site/](site/index.html) is a static product page. It shows the cabinet from the
+CAD meshes and runs `game/flipper.c` as WebAssembly on its screen. three.js and
+the text font load from jsDelivr. Preview it with
+
+```sh
+python3 -m http.server 8123 --directory site
+```
+
+After changing the game, cabinet or screenshots, rebuild its files with
+`python3 site/tools/build.py` (requirements are listed in the script).
+
 ## Play on desktop
 
 Install SDL2, pkg-config, make and a C11 compiler. From the repository root run

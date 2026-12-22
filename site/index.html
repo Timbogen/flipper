@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VOID tabletop pinball</title>
+<meta name="description" content="VOID is a 1-bit deep space pinball game in a 3D-printed tabletop cabinet. Play the real game in your browser and see how the cabinet is built.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Crect x='-32' y='-32' width='64' height='64' rx='14'/%3E%3Cg fill='none' stroke='%23fff'%3E%3Ccircle r='15' stroke-width='6'/%3E%3Cellipse rx='28' ry='5' stroke-width='3' transform='matrix(1 -.4 0 1 0 0)'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="assets/void.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@5.2.8/index.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
+
+<svg class="defs" aria-hidden="true">
+  <symbol id="wordmark" viewBox="108 -33 356 66">
+    <path d="M117-18 147 18 177-18" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="246" r="23.5" fill="none" stroke="currentColor" stroke-width="9"/>
+    <ellipse rx="58" ry="8" transform="matrix(1 -.4 0 1 246 0)" fill="none" stroke="currentColor" stroke-width="2.4"/>
+    <path d="M325-22h11v44h-11z" fill="currentColor"/>
+    <path fill-rule="evenodd" d="M384-22h54a22 22 0 0 1 0 44h-54zM395-13v26h43a13 13 0 0 0 0-26z" fill="currentColor"/>
+  </symbol>
+</svg>
+
+<header class="bar">
+  <a href="#top" aria-label="VOID, back to top"><svg class="mark"><use href="#wordmark"/></svg></a>
+  <nav aria-label="Sections">
+    <a href="#play">Play</a>
+    <a href="#missions">Missions</a>
+    <a href="#inside">Inside</a>
+    <a href="#build">Build</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero split">
+    <div class="planet" data-planet></div>
+    <div class="words">
+      <h1><svg class="mark" role="img" aria-label="VOID"><use href="#wordmark"/></svg></h1>
+      <p class="lead">Deep space pinball in a cabinet that fits on your desk. One game, four arcade buttons, no menus.</p>
+      <p class="actions">
+        <a class="pill red" href="#play" data-play>Play it here</a>
+        <a class="pill" href="#build">Build one</a>
+      </p>
+    </div>
+    <div class="stage" data-slot="hero"></div>
+  </section>
+
+  <section id="play" class="split">
+    <div class="words">
+      <h2>This screen is live</h2>
+      <p>You're watching the actual game, not a video. The code that runs in the cabinet also runs on this page, and an autopilot is at the flippers until you take over.</p>
+      <p class="actions"><button class="pill red" id="take" type="button">Take over</button></p>
+      <dl class="keys">
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Flippers. They also shift the lit lanes.</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Hold to charge the launch, release to shoot. Aim for about half power.</dd></div>
+        <div><dt><kbd>Enter</kbd></dt><dd>New game after the last ball.</dd></div>
+      </dl>
+    </div>
+    <div class="cabinet">
+      <div class="stage" data-slot="play" role="img" aria-label="VOID running on the cabinet's screen"></div>
+      <div class="pads" id="pads" hidden>
+        <button type="button" data-key="1">Left</button>
+        <button type="button" data-key="8" class="launch">Launch</button>
+        <button type="button" data-key="2">Right</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="missions">
+    <h2>Three ways into trouble</h2>
+    <div class="trio">
+      <article>
+        <img src="assets/patrol.webp" width="720" height="720" loading="lazy" alt="Ball between the bumpers during a Patrol mission">
+        <h3>Fly a mission</h3>
+        <p>Three ramps cross the table. Patrol wants four bumpers in 30 seconds, Intercept wants two side targets. Eight promotions take you from Cadet to Legend.</p>
+      </article>
+      <article>
+        <img src="assets/multiball.webp" width="720" height="720" loading="lazy" alt="Three balls in play at once">
+        <h3>Lock three balls</h3>
+        <p>Hit the IN scoop three times on the same ball and all three come back at once. Keep two alive and the jackpot climbs from 25,000 to 125,000.</p>
+      </article>
+      <article>
+        <img src="assets/raider.webp" width="720" height="720" loading="lazy" alt="The Raider flying saucer above the VOID letters">
+        <h3>Wake the Raider</h3>
+        <p>Clear a sector to open the black hole, then shoot straight into it. The jackpot brings out a Raider that takes three hits to clear.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="inside" class="split flip paper" data-paper>
+    <div class="words">
+      <h2>What's inside</h2>
+      <p>The cabinet is drawn around the screen. Two printed halves slide over it from the sides, and two bridges hold them together with four screws.</p>
+      <dl class="parts">
+        <div><dt>Shell</dt><dd>Two halves in matte black PETG. The markings are printed in white, not stuck on.</dd></div>
+        <div><dt>Screen</dt><dd>10.1 inches, 720 × 1540 pixels, upright like a real table.</dd></div>
+        <div><dt>Computer</dt><dd>A Raspberry Pi 4 bolted to the back of the screen.</dd></div>
+        <div><dt>Bridges</dt><dd>Two short bars across the seam. Undo them and it all comes apart again.</dd></div>
+        <div><dt>Base</dt><dd>A vented floor, so the Pi gets air without a fan.</dd></div>
+      </dl>
+    </div>
+    <div class="stage" data-slot="inside"><div class="tags" id="tags" aria-hidden="true"></div></div>
+  </section>
+
+  <section id="plug" class="split">
+    <div class="words">
+      <h2>Plug it in and play</h2>
+      <p>One USB-C cable goes in the back. About ten seconds later the game is on. To turn it off, pull the plug. The system is read-only, so that's the normal way to do it.</p>
+      <p>New versions arrive over Wi-Fi and install once nobody has played for two minutes. If an update doesn't start properly, the cabinet goes back to the last one that did.</p>
+    </div>
+    <div class="stage" data-slot="rear"></div>
+  </section>
+
+  <section id="build">
+    <h2>Build your own</h2>
+    <p class="wide">VOID is a personal prototype and isn't for sale. The print files, parts list and software are on GitHub, so you can make one with a 3D printer and a soldering iron.</p>
+    <ul class="figures">
+      <li><b>368 g</b>of black and white PETG</li>
+      <li><b>11 h 18</b>of printing on four plates</li>
+      <li><b>€150</b>of parts, roughly, plus a Pi 4</li>
+    </ul>
+    <div class="columns">
+      <div>
+        <h3>Get the files</h3>
+        <ul class="links">
+          <li><a href="https://github.com/Timbogen/flipper/blob/main/cad/README.md">Print files and assembly</a></li>
+          <li><a href="https://github.com/Timbogen/flipper/blob/main/docs/shopping-list.md">Shopping list</a></li>
+          <li><a href="https://github.com/Timbogen/flipper/blob/main/docs/software.md">Wiring and SD card setup</a></li>
+          <li><a href="https://github.com/Timbogen/flipper/releases/latest">Latest software image</a></li>
+          <li><a href="https://github.com/Timbogen/flipper#play-on-desktop">Desktop version of the game</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Specifications</h3>
+        <table>
+          <tr><th scope="row">Size</th><td>144 × 283 mm, rising from 60 to 90 mm</td></tr>
+          <tr><th scope="row">Screen</th><td>10.1 inch, 720 × 1540, HDMI</td></tr>
+          <tr><th scope="row">Computer</th><td>Raspberry Pi 4 B</td></tr>
+          <tr><th scope="row">Controls</th><td>Four 24 mm arcade buttons</td></tr>
+          <tr><th scope="row">Power</th><td>USB-C, 5 V 3 A</td></tr>
+          <tr><th scope="row">Sound</th><td>None, it's a quiet machine</td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="note">Print time and weight are for a Bambu Lab X2D. The parts price is an estimate from December 2026 and leaves out the Pi, filament, screws and glue.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="planet" data-planet></div>
+  <svg class="mark" role="img" aria-label="VOID"><use href="#wordmark"/></svg>
+  <a class="pill" href="https://github.com/Timbogen/flipper">See it on GitHub</a>
+</footer>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
