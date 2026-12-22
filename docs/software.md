@@ -43,6 +43,13 @@ five plugs sit side by side in one row.
   to the previous version by itself.
 - `AUTO_UPDATE="off"` in `settings.txt` turns this off.
 
+## If you build your own
+
+The released image trusts this project: it installs updates signed with the
+project's key, and it accepts the maintainer's SSH key (`os/keys/authorized_keys`)
+from the same network. To trust only yourself, turn updates off, or put your own
+keys into `os/keys` and build the image with `os/build.sh`.
+
 ## For Claude: development notes
 
 - `os/build.sh [version]`: builds `os/output/flipper-<version>.img.xz` and
@@ -50,7 +57,9 @@ five plugs sit side by side in one row.
   First build about an hour; afterwards a few minutes.
 - `os/release.sh vX.Y.Z`: tags and pushes; GitHub Actions
   (`.github/workflows/release.yml`) builds the image and publishes the release
-  (1-2 hours). Releases are fully automatic from there.
+  (1-2 hours). Releases are fully automatic from there. Each one also carries
+  the licence texts and source code of the software in the image, which the GPL
+  requires; leave both attached.
 - Update signing: `os/keys/cert.pem` (public, in git) and `os/keys/key.pem`
   (private, not in git; also stored as the `RAUC_KEY` secret on GitHub).
   **`key.pem` must be kept**: without it no update can be installed on an

@@ -35,8 +35,10 @@ docker run --rm $TTY \
 			name=flipper-$FLIPPER_RELEASE; info=/out/legal-info
 			make O=/out legal-info
 			rm -rf $info/host-*          # build tools are not part of the image
+			mkdir -p $info/licenses/flipper-local
+			cp /src/LICENSE $info/licenses/flipper-local/
 			git archive --prefix=buildroot/ -o $info/buildroot-2026.11.tar HEAD
-			tar -C /src -cf $info/flipper-build.tar --exclude=os/output --exclude=os/keys --exclude=os/build.log --exclude=game/flipper os game
+			tar -C /src -cf $info/flipper-build.tar --exclude=os/output --exclude=os/keys --exclude=os/build.log --exclude=game/flipper LICENSE os game
 			tar -C /out --transform "s,^legal-info,$name-licenses," --exclude=legal-info/sources --exclude="legal-info/*.tar" -czf /src/os/output/$name-licenses.tar.gz legal-info
 			tar -C /out --transform "s,^legal-info,$name-sources," -cf /src/os/output/$name-sources.tar legal-info
 			rm -rf $info
