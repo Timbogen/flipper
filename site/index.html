@@ -18,6 +18,22 @@
   document.documentElement.classList.add('loading');
   if (!location.hash) document.documentElement.classList.add('locked');
   setTimeout(() => document.documentElement.classList.remove('locked'), 8000);
+
+  // Some apps resize the page whenever their toolbar slides in or out. On touch
+  // screens --vh is measured once, and again only when the device is turned.
+  if (matchMedia('(pointer: coarse)').matches) {
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--vh', innerHeight / 100 + 'px');
+    let width = root.clientWidth;
+    root.classList.add('touch');
+    measure();
+    addEventListener('resize', () => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
+      measure();
+      setTimeout(measure, 400);   // the height can follow the width a little later
+    });
+  }
 </script>
 </head>
 <body>

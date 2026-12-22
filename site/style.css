@@ -2,7 +2,7 @@
    Pixel type is 6.25 cells high, so its sizes are multiples of 6.25px. */
 @font-face { font-family: "Departure Mono"; src: url(assets/departure-mono.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "VOID Pixel"; src: url(assets/void.woff) format("woff"); font-display: block; }
-:root { color-scheme: dark; --ink: #fff; --dim: #b4b4b8; --line: #3a3a3e; --red: #d3151b; --gut: max(5vw, 20px); }
+:root { color-scheme: dark; --ink: #fff; --dim: #b4b4b8; --line: #3a3a3e; --red: #d3151b; --gut: max(5vw, 20px); --vh: 1svh; }
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-behavior: smooth; background: #000; scroll-padding-top: 96px; }
 /* Departure Mono is drawn on an 11px grid: 16.5px and 22px stay sharp on 2x screens. */
@@ -10,7 +10,7 @@ body { margin: 0; color: var(--ink); font: 16.5px/1.6 "Departure Mono", ui-monos
 #space { position: fixed; inset: 0; width: 100%; height: 100lvh; z-index: -1; opacity: 0; transition: opacity .5s; }
 .ready #space { opacity: 1; }
 /* On touch screens the canvas scrolls with the page. See OVER in main.js. */
-.touch #space { position: absolute; inset: 0 0 auto; height: calc(100lvh + 320px); will-change: transform; }
+.touch #space { position: absolute; inset: 0 0 auto; height: calc(var(--vh) * 100 + 440px); will-change: transform; }
 
 .loader { display: none; position: fixed; z-index: 4; left: 71%; top: 50%; translate: -50% -50%; justify-items: center; gap: 14px; font: 18.75px/1 "VOID Pixel", monospace; text-transform: uppercase; -webkit-font-smoothing: none; animation: appear .2s .3s both; }
 .loading .loader { display: grid; }
@@ -46,10 +46,10 @@ p { margin: 0 0 1.1em; max-width: 34em; text-wrap: pretty; }
 .burger { display: none; }
 
 section { position: relative; padding: 110px var(--gut); max-width: 1440px; margin-inline: auto; }
-.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 5vw; align-items: center; min-height: 100svh; }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 5vw; align-items: center; min-height: calc(var(--vh) * 100); }
 .flip .words { order: 2; }
 .flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-.stage { height: 82svh; min-height: 460px; position: relative; touch-action: pan-y; cursor: grab; }
+.stage { height: calc(var(--vh) * 82); min-height: 460px; position: relative; touch-action: pan-y; cursor: grab; }
 .stage:active { cursor: grabbing; }
 
 #play { padding-block: 76px 60px; }
@@ -60,7 +60,7 @@ section { position: relative; padding: 110px var(--gut); max-width: 1440px; marg
 .hero .mark { width: min(100%, 440px); margin-bottom: 34px; }
 h1 { margin: 0; }
 .lead { font-size: 22px; line-height: 1.45; max-width: 19em; }
-.hero .planet { position: absolute; width: min(86svh, 53%); aspect-ratio: 1; right: 5%; top: 50%; translate: 0 -50%; pointer-events: none; }
+.hero .planet { position: absolute; width: min(calc(var(--vh) * 86), 53%); aspect-ratio: 1; right: 5%; top: 50%; translate: 0 -50%; pointer-events: none; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 14px; margin: 30px 0; }
 .pill { display: inline-flex; align-items: center; min-height: 52px; padding: 2px 25px 0 28px; border: 2px solid currentColor; border-radius: 99px; font-size: 18.75px; line-height: 1; text-decoration: none; color: var(--ink); background: #000; cursor: pointer; transition: background .15s, color .15s; }
@@ -106,8 +106,8 @@ th { font-weight: 600; width: 7.5em; }
 td, .note { color: var(--dim); }
 .note { margin-top: 40px; max-width: 48em; }
 
-footer { position: relative; min-height: 90svh; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 34px; padding: 0 var(--gut) 60px; overflow: clip; }
-footer .planet { position: absolute; width: min(62svh, 64vw); aspect-ratio: 1; left: 50%; top: 5svh; translate: -50% 0; }
+footer { position: relative; min-height: calc(var(--vh) * 90); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 34px; padding: 0 var(--gut) 60px; overflow: clip; }
+footer .planet { position: absolute; width: min(calc(var(--vh) * 62), 64vw); aspect-ratio: 1; left: 50%; top: calc(var(--vh) * 5); translate: -50% 0; }
 footer .mark { width: min(70vw, 340px); }
 .small { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; }
 .small a { padding: 8px 0; }
@@ -147,18 +147,18 @@ footer .mark { width: min(70vw, 340px); }
   section { padding-block: 72px; }
   .split, .flip { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; }
   .flip .words { order: 0; }
-  .split { --stage: max(58svh, 380px); }
+  .split { --stage: max(calc(var(--vh) * 58), 380px); }
   .stage { height: var(--stage); min-height: 380px; }
   #play { padding-block: 72px; }
   .hero { --planet: min(96vw, var(--stage)); padding-top: 104px; }
   .hero .planet { width: var(--planet); right: calc(40vw - var(--planet) / 2); top: auto; bottom: calc(40px + (var(--stage) - var(--planet)) / 2); translate: none; }
   .lead { font-size: 16.5px; line-height: 1.6; max-width: 24em; }
-  [data-slot=play] { height: 66svh; }
+  [data-slot=play] { height: calc(var(--vh) * 66); }
   .paper { padding-block: 150px; }
   .trio, .columns { grid-template-columns: minmax(0, 1fr); gap: 52px; }
   .figures { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-block: 44px 60px; }
 }
-@media (max-height: 700px) { .hero { padding-top: 112px; } }
+@media (min-width: 821px) and (max-height: 700px) { .hero { padding-top: 112px; } }
 @media (pointer: coarse) { .keys { display: none; } }
 @media (hover: hover) and (pointer: fine) and (min-width: 821px) { .pads { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #space, .tags span, .bar #menu { transition: none !important; } }

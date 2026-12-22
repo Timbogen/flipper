@@ -7,10 +7,10 @@ const $ = (s) => document.querySelector(s);
 const canvas = $('#space');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Phones scroll the page before scripts hear about it, so a canvas fixed to the
-// screen lags behind. There it is part of the page instead, OVER px taller at
-// both ends, and moves along whenever a frame is drawn.
-const touch = matchMedia('(pointer: coarse)').matches, OVER = 160;
-document.documentElement.classList.toggle('touch', touch);
+// screen lags behind. There it is part of the page instead, taller than the
+// screen by OVER px above and the rest of SPARE below, and moves along whenever a
+// frame is drawn. index.html decides on touch and keeps the height constant.
+const touch = document.documentElement.classList.contains('touch'), OVER = 160, SPARE = 440;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -239,7 +239,9 @@ async function main() {
     space.uniforms.size.value.set(vw * ratio, vh * ratio);
     space.uniforms.cell.value = 2 * ratio;
   }
-  new ResizeObserver(resize).observe(canvas);
+  // Resizing empties the canvas, so draw again before the browser shows it.
+  let running = false;
+  new ResizeObserver(() => { resize(); if (running) frame(performance.now()); }).observe(canvas);
   resize();
 
   // Dragging turns the cabinet, and it eases back when released.
@@ -306,7 +308,7 @@ async function main() {
     let explode = p.explode;
     if (explode && !calm) {
       // Comes apart once half of it is in view, and stays apart until it leaves.
-      const off = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
+      const screen = touch ? vh - SPARE : innerHeight, off = (r.top + r.height / 2 - screen / 2) / screen;
       explode = off > 0 ? smooth(.52, .1, off) : smooth(.95, .3, -off);
     }
     return { x: r.left + r.width * room / 2 + (name === 'inside' && wide.matches ? -r.width * .05 : 0), y: r.top - top + r.height / 2,
@@ -352,7 +354,10 @@ async function main() {
   let last = performance.now(), clock = 0, owed = 0;
   function tick(ms) {
     requestAnimationFrame(tick);
-    const dt = Math.min((ms - last) / 1000, .05);
+    frame(ms);
+  }
+  function frame(ms) {
+    const dt = clamp((ms - last) / 1000, 0, .05);
     last = ms;
     if (!calm) clock += dt;
     const ease = 1 - Math.exp(-dt * 5);
@@ -407,6 +412,7 @@ async function main() {
   // Prepare the shaders in the background, so that the loading bar keeps moving.
   await Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(backdrop, camera)]);
   last = performance.now();
+  running = true;
   tick(last);
   document.documentElement.classList.remove('loading', 'locked');
   document.documentElement.classList.add('ready');
