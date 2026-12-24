@@ -57,7 +57,8 @@ section { position: relative; padding: 110px var(--gut); max-width: 1440px; marg
 #plug { scroll-margin-top: -90px; }
 .defs { display: none; }
 .hero { overflow: clip; padding-top: 70px; padding-bottom: 40px; }
-.hero .mark { width: min(100%, 440px); margin-bottom: 34px; }
+.hero .mark { width: min(100%, 440px); margin-bottom: 56px; }
+.hero .actions { margin-top: 48px; }
 h1 { margin: 0; }
 .lead { font-size: 22px; line-height: 1.45; max-width: 19em; }
 .hero .planet { position: absolute; width: min(calc(var(--vh) * 86), 53%); aspect-ratio: 1; right: 5%; top: 50%; translate: 0 -50%; pointer-events: none; }
@@ -152,6 +153,8 @@ footer .mark { width: min(70vw, 340px); }
   #play { padding-block: 72px; }
   .hero { --planet: min(96vw, var(--stage)); padding-top: 104px; }
   .hero .planet { width: var(--planet); right: calc(40vw - var(--planet) / 2); top: auto; bottom: calc(40px + (var(--stage) - var(--planet)) / 2); translate: none; }
+  .hero .mark { margin-bottom: 44px; }
+  .hero .actions { margin-top: 38px; }
   .lead { font-size: 16.5px; line-height: 1.6; max-width: 24em; }
   [data-slot=play] { height: calc(var(--vh) * 66); }
   .paper { padding-block: 150px; }
