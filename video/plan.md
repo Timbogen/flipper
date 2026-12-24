@@ -10,7 +10,8 @@ bass and pulse are made from scratch, so there is no music licence.
 The cut is the `shots` list in [edit.swift](edit.swift), the soundtrack is
 [music.c](music.c) and the game scenes come from [capture.c](capture.c). Run
 `video/build.sh` to make `video/build/void.mp4` from the clips in
-`video/footage/`. Both folders stay out of Git.
+`video/footage/`. Both folders stay out of Git. The last step makes the smaller
+`site/assets/void.mp4` and its still picture, which the website shows.
 
 | Time | Picture |
 |---|---|

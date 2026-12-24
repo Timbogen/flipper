@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds video/build/void.mp4 from the clips in video/footage. Needs Xcode's tools.
+# Builds video/build/void.mp4 from the clips in video/footage, then the smaller
+# copy for the website. Needs Xcode's tools.
 set -e
 cd "$(dirname "$0")/.."
 B=video/build; mkdir -p $B
@@ -16,3 +17,6 @@ wait $swift; wait
 $B/music $B $B/music.wav
 $B/edit video
 rm $B/*.raw
+swiftc -O -suppress-warnings video/web.swift -o $B/web
+$B/web $B/void.mp4 $B/web.mp4 site/assets/void-poster.jpg
+cp $B/web.mp4 site/assets/void.mp4

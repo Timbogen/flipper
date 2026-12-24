@@ -179,6 +179,15 @@ stippleHeader();
 new IntersectionObserver(([big]) => $('.bar').classList.toggle('start', big.isIntersecting), { rootMargin: '-76px 0px 0px' })
   .observe($('.hero .mark'));
 
+// The video waits behind its still picture and loads on the first press.
+{
+  const video = $('#video'), roll = $('#roll');
+  const wait = () => { video.controls = false; roll.hidden = false; };
+  wait();
+  roll.addEventListener('click', () => { roll.hidden = true; video.controls = true; video.focus(); video.play().catch(wait); });
+  video.addEventListener('ended', () => { video.load(); roll.textContent = 'Play again'; wait(); });
+}
+
 // Tablets and phones: the section links fold into a menu under the header.
 {
   const burger = $('.burger');
@@ -280,7 +289,7 @@ async function main() {
     const bit = keys[e.code];
     if (!human || !bit || e.metaKey || e.ctrlKey || e.altKey) return;
     if (type === 'keyup') { press(bit, false); return; }
-    if (!playable() || e.target.closest('a, button')) return;
+    if (!playable() || e.target.closest('a, button, video')) return;
     e.preventDefault();
     if (!e.repeat) press(bit, true);
   });
