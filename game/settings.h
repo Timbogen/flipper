@@ -539,14 +539,34 @@ static void draw_gear(int x, int y, int sc) {
     for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++)
         if (rows[j][i] == '#') fill(x+i*sc, y+j*sc, x+(i+1)*sc, y+(j+1)*sc, 1);
 }
+// Darkens the table to a quarter by keeping one pixel of four. The balls stay
+// bright, so that the player sees where the game goes on.
+static void dim_table(void) {
+    table_space();
+    double r = UNIT*BALL_R*art_s;
+    for (int y = HEADER+1; y < H; y++) for (int x = 0; x < W; x++) {
+        if (!buf[y*W+x] || (!(x&1) && !(y&1))) continue;
+        bool keep = false;
+        for (int i = 0; i < live && !keep; i++)
+            keep = !balls[i].tunnel && hypot(x-ax(UNIT*balls[i].x),y-ay(UNIT*balls[i].y)) <= r+1;
+        if (!keep) buf[y*W+x] = 0;
+    }
+    panel_space();
+}
 // Drawn over the game and the title screen.
 static void draw_overlay(void) {
     if (!helper) return;
     if (game.state == PLAYING) draw_gear(W-22, 73, 3); else draw_gear(W-44, 44, 4);
     if (game.state == PLAYING && menu.resume > 0) {
         char s[2] = { (char)('0'+(int)ceil(clampd(menu.resume/RESUME_TIME, .01, 1)*3)), 0 };
-        disc(W/2, 760, 90, 1); disc(W/2, 760, 84, 0);
-        text_c(s, 760-35, 14, W/2.0);
+        dim_table();
+        int y = 760;                           // or lower, if it would cover a ball
+        table_space();
+        for (int i = 0; i < live; i++)
+            if (hypot(ax(UNIT*balls[i].x)-W/2, ay(UNIT*balls[i].y)-760) < 125) y = 1060;
+        panel_space();
+        disc(W/2, y, 90, 1); disc(W/2, y, 84, 0);
+        text_c(s, y-35, 14, W/2.0);
     }
     if (game.state == ATTRACT) text_c("LAUNCH FOR SETTINGS", HINT_Y, 4, W/2.0);
 }
