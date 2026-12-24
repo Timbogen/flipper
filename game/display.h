@@ -563,9 +563,11 @@ static void render(double pull) {
     for (int side = 0; side < ROUTES; side++) wormhole(side);
     for (int i = ramp_end[HAIRPIN]; i < nsegs; i++) {
         Seg *g = &segs[i];
-        if (!g->on || g->target >= 0 || i == pocket_gate || i == deck_right) continue;
-        double opacity = i >= gate && i < gate_end ? gate_fade : 1;
-        stroke(UNIT*g->x1,UNIT*g->y1,UNIT*g->x2,UNIT*g->y2,g->flash>0 ? 6 : 2.5,1,opacity);
+        if (!g->on || g->target >= 0 || i == deck_right) continue;
+        // The pocket's one-way gate lights up only where a ball bounces off it.
+        double opacity = i == pocket_gate ? g->flash/.3 : i >= gate && i < gate_end ? gate_fade : 1;
+        if (opacity <= 0) continue;
+        stroke(UNIT*g->x1,UNIT*g->y1,UNIT*g->x2,UNIT*g->y2,g->flash>0 && i != pocket_gate ? 6 : 2.5,1,opacity);
     }
     // A dotted threshold and a hollow arrow mark the tunnel below the return.
     for (int y=404; y<=416; y+=3) disc(34*UNIT,y*UNIT,2,1);

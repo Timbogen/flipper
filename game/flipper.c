@@ -242,7 +242,7 @@ typedef struct { double px, py, len, rest, act, angle, w; bool pressed; } Flippe
 #define MAX_SEGS 1024
 static Seg segs[MAX_SEGS];
 static int nsegs, gate, gate_end, pocket_gate, sling[2];
-static int deck_left, deck_right, deck_end;
+static int deck_left, deck_right;
 static Target targets[6];
 static Bank banks[2];
 static Bumper bumpers[] = {
@@ -263,7 +263,7 @@ typedef struct {
     int pipe;  // 0 on the table, otherwise route index + 1
     double travel, speed, launch_clock;
     double entry_dx, entry_dy, entry_distance;
-    bool pipe_lock, elevated;
+    bool pipe_lock, elevated;   // elevated: in the left pocket (see in_pocket)
     double underpass, chute_x, chute_y;
     int pocket_hits;
 } Ball;
@@ -295,6 +295,9 @@ enum { LEFT_ORBIT, RIGHT_ORBIT, HAIRPIN, ROUTES };
 #define POCKET_X 43.25
 #define POCKET_Y 349
 #define RAIL_OFFSET 8.5
+#define POCKET_GATE_Y 337       // one-way gate where the hairpin ends
+#define RETURN_Y 434            // the pocket's return lane becomes the inlane
+#define TUNNEL_X 39.5           // a ball touching the dotted line drops into the tunnel
 
 #define DROP_Y 409
 static const double letters_x[] = {59,82,105,128};
@@ -457,6 +460,7 @@ static void build_ramp(int side) {
     ramp_end[side] = nsegs;
 }
 
+#define FLOOR_Y 550             // side walls end below the picture, where a ball is lost
 static void build_table(void) {
     for (int side = 0; side < ROUTES; side++) build_ramp(side);
     // top arch from the left wall over to the outer lane wall
@@ -466,24 +470,24 @@ static void build_table(void) {
         seg(100 + 96 * cos(a), 198 + 60 * sin(a), 100 + 96 * cos(b), 198 + 60 * sin(b), 0.3, 0);
     }
     seg(4, 198, 4, 208, 0.4, 0);
-    seg(4,208,4,533,.4,0);
-    const Point right[] = {wall_bottom,{155,350},{155,396},{182,405},{171,417},{182,425},{182,533}};
+    seg(4,208,4,FLOOR_Y,.4,0);
+    const Point right[] = {wall_bottom,{155,350},{155,396},{182,405},{171,417},{182,425},{182,FLOOR_Y}};
 
     wall(rounded(right,SDL_arraysize(right),9),false);
     // The raised deck feeds the left inlane behind the slingshot.
-    pocket_gate = seg(4,337,POCKET_X,337,.25,0);
+    pocket_gate = seg(4,POCKET_GATE_Y,POCKET_X,POCKET_GATE_Y,.25,0);
     const Point bank_wall[] = {{POCKET_X,POCKET_Y},{POCKET_X,395},{34,401}};
     wall(rounded(bank_wall,SDL_arraysize(bank_wall),5),false);
-    // The safe return crosses above the ground-level left outlane.
+    // The return lane leads into the inlane. Only the tunnel reaches the
+    // left outlane behind it.
     const Point left_edge[] = {{4,395},{19,422},{19,435}};
     deck_left = nsegs;
     wall(rounded(left_edge,SDL_arraysize(left_edge),10),false);
     deck_right = nsegs;
     seg(34,401,34,418,.4,0);
-    deck_end = nsegs;
     seg(34,418,39,418,.4,0);
     seg(39,418,39,421,.4,0);
-    seg(196, 198, 196, 533, 0.4, 0);                   // outer lane wall
+    seg(196, 198, 196, FLOOR_Y, 0.4, 0);               // outer lane wall
     seg(182, 516, 196, 516, 0.2, 0);                   // lane floor (plunger tip)
     // The closed one-way gate curves into the shooter wall.
     double join = 11*PI/n;
@@ -841,6 +845,7 @@ static void hit_seg(Ball *moving, Seg *s) {
         s->flash = 0.1; add_score(10); sfx_sling();
     } else if (s->target >= 0 && vn < -25) on_target(s->target);
     else if (vn < -220) sfx_tick();
+    if (s == &segs[pocket_gate] && vn < -25) s->flash = .3;
 }
 static void hit_bumper(Ball *moving, Bumper *b) {
     double nx = moving->x - b->x, ny = moving->y - b->y;
@@ -858,6 +863,10 @@ static void hit_bumper(Ball *moving, Bumper *b) {
         rebound = moving->pocket_hits <= 3 ? 150 : 50;
     }
     moving->vx += (rebound - vn) * nx; moving->vy += (rebound - vn) * ny;
+    // The gaps beside the outer pocket bumpers are too narrow for the ball:
+    // once they are soft, tip it back over the bumper instead of cradling it.
+    if (b >= &bumpers[4] && moving->pocket_hits > 3 && ny < 0 && (moving->x-b->x)*(b->x-POCKET_X/2) > 0
+        && b->y < 380) moving->vx = b->x < POCKET_X/2 ? 60 : -60;
     if (b >= &bumpers[4] && moving->pocket_hits > 3 && vn > -45) return;
     assignment_hit(PATROL);
     advance(&game.hits, PULSES);
@@ -1110,6 +1119,7 @@ static void step(double dt) {
     game.msg_t = fmax(0, game.msg_t - dt);
     game.shake = fmax(0, game.shake - dt);
     for (int i = 0; i < 2; i++) segs[sling[i]].flash = fmax(0, segs[sling[i]].flash - dt);
+    segs[pocket_gate].flash = fmax(0, segs[pocket_gate].flash - dt);
     for (size_t i = 0; i < SDL_arraysize(bumpers); i++) bumpers[i].flash = fmax(0, bumpers[i].flash - dt);
     for (int i = 0; i < 2; i++) banks[i].flash = fmax(0, banks[i].flash - dt);
     lanes_flash = fmax(0, lanes_flash - dt);
@@ -1152,6 +1162,19 @@ static bool under_bridge(const Ball *b) {
     return false;
 }
 
+// The pocket behind the left targets and the return lane below it. A ball
+// belongs here however it got in: off the hairpin, down the cabinet wall below
+// the bridge, or back up the inlane.
+static bool in_pocket(const Ball *b) {
+    if (b->x >= POCKET_X || b->y < POCKET_GATE_Y+BALL_R+1 || b->y >= RETURN_Y) return false;
+    if (b->y > 398 && b->x > 34) return false;          // the tunnel mouth
+    for (int i = deck_left; i < deck_right; i++) {      // the outlane below the return
+        const Seg *g = &segs[i];
+        if (b->y >= g->y1 && b->y <= g->y2 && b->x < g->x1+(b->y-g->y1)*(g->x2-g->x1)/(g->y2-g->y1)) return false;
+    }
+    return true;
+}
+
 static void move_ball(Ball *moving, double dt) {
     if (moving->tunnel) { release_ball(moving,dt); return; }
     dt = BALL_DT;
@@ -1172,7 +1195,7 @@ static void move_ball(Ball *moving, double dt) {
         if (moving->launch_clock < 1) return;
         moving->launch_clock -= 1;
     } else dt *= moving->elevated ? GUIDED_PACE : PACE;
-    double prev_x = moving->x, prev_y = moving->y;
+    double prev_y = moving->y;
     moving->vy += GRAVITY * dt;
     moving->x += moving->vx * dt; moving->y += moving->vy * dt;
     if (!game.tilt && !game.scoop_flash && hypot(moving->x-SCOOP_X,moving->y-SCOOP_Y) <= SCOOP_RADIUS) {
@@ -1193,15 +1216,16 @@ static void move_ball(Ball *moving, double dt) {
     if (prev_y < LANE_Y && moving->y >= LANE_Y)
         for (int i = 0; i < 3; i++)
             if (moving->x > lane_guide[i] && moving->x < lane_guide[i + 1]) on_lane(i);
-    bool below = !moving->elevated && ((moving->y >= 337 && moving->x < POCKET_X) || under_bridge(moving));
+    if (!moving->elevated) moving->elevated = in_pocket(moving);
+    bool below = !moving->elevated && ((moving->y >= POCKET_GATE_Y && moving->x < POCKET_X) || under_bridge(moving));
     for (int i = 0; i < nsegs; i++) {
         if (!segs[i].on) continue;
-        if (!moving->elevated && (i == pocket_gate || (i >= deck_left && i < deck_end))) continue;
+        if (!moving->elevated && i == pocket_gate) continue;
         if (i >= ramp_start[HAIRPIN] && i < ramp_end[HAIRPIN] && below) continue;
         hit_seg(moving, &segs[i]);
     }
-    if (moving->elevated && moving->y >= 434) moving->elevated = false;
-    if (!moving->elevated && prev_x > 38 && moving->x <= 38 &&
+    if (moving->elevated && moving->y >= RETURN_Y) moving->elevated = false;
+    if (!moving->elevated && moving->x > 34 && moving->x <= TUNNEL_X && moving->vx < 0 &&
         moving->y >= 401 && moving->y <= 418) {
         moving->underpass = CHUTE_TIME;
         moving->chute_x = moving->x;
@@ -1282,6 +1306,18 @@ static bool rules_test(void) {
     balls[0] = (Ball){.active=true,.x=52,.y=360,.vy=-200};
     for (int i=0; i<80 && !balls[0].pipe; i++) step(SUB_DT);
     CHECK(balls[0].pipe == LEFT_ORBIT+1);
+
+    // A ball driven back up the inlane plays the pocket's bumpers and stays below its gate.
+    for (int speed = 150; speed <= 600; speed += 50) {
+        start_game();
+        close_gate(true);
+        balls[0] = (Ball){.active=true,.x=27,.y=462,.vy=-speed};
+        for (int tick = 0; tick < 5*TICK_HZ && balls[0].y < 470; tick++) {
+            step(SUB_DT);
+            CHECK(balls[0].y >= POCKET_GATE_Y+BALL_R-1 && (balls[0].y >= RETURN_Y || balls[0].elevated));
+        }
+        CHECK(speed < 400 || game.hits);
+    }
 
     // Strike each visible rail segment from inside and outside at full speed.
     for (int side = 0; side < ROUTES; side++) {
@@ -1592,6 +1628,62 @@ static bool rules_test(void) {
 #undef CHECK
 }
 
+// Did the ball's centre pass through this wall?
+static bool crossed(const Ball *a, const Ball *b, const Seg *s) {
+    double wx = s->x2-s->x1, wy = s->y2-s->y1, dx = b->x-a->x, dy = b->y-a->y;
+    return (wx*(a->y-s->y1)-wy*(a->x-s->x1)) * (wx*(b->y-s->y1)-wy*(b->x-s->x1)) < 0
+        && (dx*(s->y1-a->y)-dy*(s->x1-a->x)) * (dx*(s->y2-a->y)-dy*(s->x2-a->x)) < 0;
+}
+
+// Fire balls from all over the table with busy flippers. None may pass a wall,
+// sink into a bumper, leave the cabinet or stay in one place.
+static bool leak_test(void) {
+    unsigned n = 0;
+#define RANDOM(a,b) ((a)+((b)-(a))*(noise(++n)%10007/10007.))
+    static const Point from[] = {{27,460},{11.5,500},{10,320},{23,345},{70,430},{93,330},{160,430},{95,180},{120,480}};
+    for (int shot = 0; shot < 540; shot++) {
+        start_game();
+        close_gate(true);
+        live = shot%4 == 3 ? 3 : 1;
+        for (int i = 0; i < live; i++) {
+            Point p = from[(shot+i)%SDL_arraysize(from)];
+            double angle = RANDOM(0,2*PI), speed = RANDOM(50,MAX_SPEED);
+            balls[i] = (Ball){.active=true,.x=p.x,.y=p.y,.vx=speed*cos(angle),.vy=speed*sin(angle)};
+        }
+        double rest = 0, rx = 0, ry = 0;
+        for (int tick = 0; tick < 12*TICK_HZ && game.ball_no == 1; tick++) {
+            if (tick%60 == 0) for (int i = 0; i < 2; i++) flippers[i].pressed = RANDOM(0,1) < .5;
+            Ball old[3];
+            int count = live;
+            memcpy(old, balls, sizeof old);
+            step(SUB_DT);
+            if (live != count || game.ball_no != 1) continue;
+            for (int k = 0; k < live; k++) {
+                const Ball *a = &old[k], *b = &balls[k];
+                if (a->tunnel || a->pipe || a->underpass || b->tunnel || b->pipe || b->underpass || (a->y > 530 && b->y < 530)) continue;
+                bool bad = !isfinite(b->x+b->y) || b->x < 7 || b->x > 193;
+                for (int i = 0; i < nsegs && !bad; i++) {
+                    bool bridge = i >= ramp_start[HAIRPIN] && i < ramp_end[HAIRPIN];
+                    if (!segs[i].on || (!b->elevated && (i == pocket_gate || (bridge && under_bridge(b))))) continue;
+                    bad = crossed(a,b,&segs[i]);
+                }
+                for (size_t i = 0; i < SDL_arraysize(bumpers); i++)
+                    bad |= hypot(b->x-bumpers[i].x,b->y-bumpers[i].y) < bumpers[i].r+BALL_R-2.5;
+                if (bad) {
+                    fprintf(stderr,"Leak in shot %d: (%.2f,%.2f) to (%.2f,%.2f)\n",shot,a->x,a->y,b->x,b->y);
+                    return false;
+                }
+            }
+            if (hypot(balls[0].x-rx,balls[0].y-ry) > 6 || balls[0].tunnel) { rx = balls[0].x; ry = balls[0].y; rest = 0; }
+            else if ((rest += SUB_DT) > 6) { fprintf(stderr,"Ball stuck at (%.1f,%.1f)\n",rx,ry); return false; }
+        }
+    }
+    flippers[0].pressed = flippers[1].pressed = false;
+    puts("walls hold");
+    return true;
+#undef RANDOM
+}
+
 // Tells the updater whether someone is playing.
 #define ABANDONED 600            // seconds without a button before a waiting game no longer counts
 static const char *state_file;
@@ -1706,7 +1798,7 @@ static bool settings_test(void) {
 // stuck or the simulation produces nonsense.
 static int selftest(void) {
     const double strengths[] = { 0.55, 0.7, 0.85, 1.0, 0.6, 0.95, 0.75, 0.65 };
-    int failures = !rules_test() + !settings_test();
+    int failures = !rules_test() + !leak_test() + !settings_test();
     for (int g = 0; g < 8; g++) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;

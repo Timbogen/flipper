@@ -52,7 +52,8 @@ side by side and share a divider up to the crossing. From left to right, the thr
 - **Patrol** runs under the bridge to the rollover lanes. Hit four bumpers in 30 seconds.
 - **Hairpin** crosses over Patrol and pays 5,000. After three hits the small
   bumpers soften. The closed pocket feeds the ball past the spinner
-  into the left flipper lane. At ground level, the left-pointing triangle below
+  into the left flipper lane. A ball knocked back up that lane plays the pocket
+  again. At ground level, the left-pointing triangle below
   the targets marks a tunnel under this return that drains to the left outlane.
 - **Intercept** follows the right orbit. Hit two side targets in 30 seconds.
 
