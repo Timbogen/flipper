@@ -72,7 +72,7 @@ keys into `os/keys` and build the image with `os/build.sh`.
   First build about an hour; afterwards a few minutes.
 - `os/release.sh vX.Y.Z`: tags and pushes; GitHub Actions
   (`.github/workflows/release.yml`) builds the image and publishes the release
-  (1-2 hours). Releases are fully automatic from there. Each one also carries
+  (about 2 hours). Releases are fully automatic from there. Each one also carries
   the licence texts and source code of the software in the image, which the GPL
   requires; leave both attached.
 - Update signing: `os/keys/cert.pem` (public, in git) and `os/keys/key.pem`
