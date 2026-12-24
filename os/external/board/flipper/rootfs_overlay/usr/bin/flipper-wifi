@@ -67,6 +67,9 @@ dhcp() { udhcpc -i wlan0 -b -S -t 5 -T 2 -p $DHCP -x hostname:flipper 9>&- >/dev
 up() {
 	ssid=$(flipper-settings WIFI_SSID)
 	[ -n "$ssid" ] || return 1
+	# At boot the Wi-Fi chip can still be loading its firmware
+	i=0
+	while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
 	configure "$ssid" "$(flipper-settings WIFI_PASSWORD)"
 	dhcp
 	return 0
