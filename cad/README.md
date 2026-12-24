@@ -19,11 +19,13 @@ mapping in Studio before starting each plate.
 | [Reinforced shell](print/VOID-03-Webbed.3mf) | Left with pins, 4 h 09 min | Right with sockets, 4 h 14 min | 268 g |
 | [Base and bridges](print/VOID-03-Base-and-Bridges.3mf) | Front and pinned strip, 1 h 23 min | Rear and two bridges, 1 h 32 min | 100 g |
 
-Reuse the [USB-C bracket](stl/10.1/socket_plate.stl) or print it separately
-with the pocket facing up. The base parts print flat in black PETG Matte,
-pins up, with three walls and no supports. The shell uses black PETG Matte
-on the main nozzle for the body and supports, and white PETG Matte on the
-auxiliary nozzle for the inlay. Keep the prime tower enabled.
+The [USB-C bracket](print/VOID-03-USB-C-Bracket.3mf) is a separate 16 min,
+4 g plate in black PETG Matte, printed with the pocket facing up. The base
+parts print flat in black PETG Matte, pins up, with three walls and no
+supports. The shell uses black PETG Matte on the main nozzle for the body and
+supports, and white PETG Matte on the auxiliary nozzle for the inlay. Keep the
+prime tower enabled. [Left alone](print/VOID-03-Left.3mf) is the same left half
+with fewer supports in the screw holes (4 h 03 min, 130 g).
 
 If importing [individual STLs](stl/10.1/), load each shell and its matching
 white inlay as parts of the same object with their shared origin. Both
@@ -88,7 +90,7 @@ light dots are the display posts. Gold identifies the black PETG bridges.
 4. Slide each half inward from its own side. Guide the rear USB-C bracket with its cable into both channels as the halves close. Keep the panel extension unplugged from the Pi until the halves meet. Guide the free end of the long bridge onto the opposite seat. Check that the display lead passes between the bridge and the display. Each seat passes over a threaded post. Confirm all four holes line up. Stop if anything catches.
 5. Check the fit before tightening. The glass-to-post depth is 16.93 mm. The distance from bezel underside to seat is 17.58 mm, leaving 0.65 mm total for the gasket and sliding clearance. With a 0.4 mm gasket there is nominally 0.25 mm travel. Do not clamp the glass or use the screws to pull misaligned halves shut.
 6. With the cover off, fit the second rear bridge screw and install the short front bridge. Check the cable is free, then snug the four bridge screws. Secure the display through the four 3 mm thick seats with the M2.5 post screws. Confirm thread depth, post contact and an even reveal around the lit area. Fit the buttons, route the wiring and verify USB-C retention.
-7. Lay the two base halves textured side down. Slide the keys together horizontally. Dry-fit the pinned strip and corner screws before bonding the strip across the seam on the inside. Keep that adhesive off the shell. Once cured, screw the cover to all four corners. For disassembly, remove the cover, disconnect the wiring as needed, remove the display screws, the front bridge and the right rear bridge screw, then slide the shells apart.
+7. Lay the two base halves textured side down. Slide the keys together horizontally. Dry-fit the pinned strip and corner screws before bonding the strip across the seam on the inside. Keep that adhesive off the shell. Once cured, screw the cover to all four corners with M3 × 8 mm screws; M3 × 10 mm bottoms out here. For disassembly, remove the cover, disconnect the wiring as needed, remove the display screws, the front bridge and the right rear bridge screw, then slide the shells apart.
 
 The CAD check covers sideways travel past simplified display, post, Pi, HDMI and bracket shapes and straight access to the upper screws. Foam friction, print tolerances, flex, actual wiring and long-term strength still need a physical check.
 
