@@ -102,14 +102,15 @@ static Point lane_center(int side, double d) {
     return center;
 }
 
+#define TITLE_H (H*ART_W/W)       // visible art pixels on the title screen
 static void sky(bool title) {
     static uint8_t backdrop[W * H];
     static int cached = -1;
     if (cached != (int)title) {
         memset(buf, 0, sizeof buf);
         if (title) title_space(); else table_space();
-        for (int i = 0; title && i < 430; i++) {
-            int x = noise(i+1)%ART_W, y = 300 + noise(i+500)%960;
+        for (int i = 0; title && i < 575; i++) {
+            int x = noise(i+1)%ART_W, y = noise(i+500)%TITLE_H;
             pset(x,y,1);
             if (i%37 == 0) { line(x-3,y,x+3,y,1); line(x,y-5,x,y+5,1); }
         }
@@ -185,13 +186,13 @@ static void sky(bool title) {
 // The title is laid out 600 art pixels wide and enlarged to the panel width.
 static void title_screen(void) {
     title_space();
-    logo(150);
-    text_c("DEEP SPACE PINBALL", 215, 5, 300);
-    for (int i = 0; i < 52; i++) {
-        int y = 290 + (int)fmod(noise(i)%800 + game.time*(12+i%21), 800);
+    for (int i = 0; i < 84; i++) {
+        int y = (int)fmod(noise(i)%TITLE_H + game.time*(12+i%21), TITLE_H);
         int x = noise(i+500)%ART_W;
         if (hypot(x-300,y-TITLE_PLANET_Y)>TITLE_PLANET_R+7) rect(x,y,1,3,1);
     }
+    logo(150);
+    text_c("DEEP SPACE PINBALL", 215, 5, 300);
     int y = 860 + 5*sin(game.time*2);
     for (int i = 0; i < 46; i++) {
         int w = i < 24 ? i/4 : 6 + (i-24)/2;
@@ -250,9 +251,11 @@ static void scoreboard(void) {
     }
     snprintf(s,sizeof s,"X%d",game.mult);
     text(s,20,73,7,1);
-    text_c("SECTOR",68,3,655);
+    // The gear of the settings menu takes the corner where there is a menu.
+    int sector_x = has_menu ? 621 : 655, trim = has_menu ? 18 : 0;
+    text_c("SECTOR",68,3,sector_x);
     snprintf(s,sizeof s,"%02d",game.sector);
-    text_c(s,88,5,655);
+    text_c(s,88,5,sector_x);
     if (game.tilt) strcpy(s,"TILT");
     else if (game.msg_t > 0) snprintf(s,sizeof s,"%s",game.msg);
     else if (game.armor) strcpy(s,"HIT THE RAIDER");
@@ -270,8 +273,8 @@ static void scoreboard(void) {
     else if (game.locks == LOCK_GOAL-1) strcpy(s,"SCOOP FOR MULTIBALL");
     else if ((int)(game.time/3)%3 == 0) strcpy(s,"SHOOT LEFT SCOOP");
     else strcpy(s,(int)(game.time/3)%3 == 1 ? "LEFT RAMP  PATROL" : "RIGHT RAMP  INTERCEPT");
-    capsule(147,90,573,90,22,1);
-    int scale = text_w(s,5)>430 ? 4 : 5;
+    capsule(147+trim,90,573-trim,90,22,1);
+    int scale = text_w(s,5)>430-2*trim ? 4 : 5;
     text(s,W/2-text_w(s,scale)/2,90-5*scale/2,scale,0);
     line(0,HEADER-1,W-1,HEADER-1,1);
 }

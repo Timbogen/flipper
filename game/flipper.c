@@ -4,16 +4,18 @@
 // the table below is laid out as 600x1200 art (three art pixels per physics
 // unit) and drawn enlarged to 710x1420.
 //   flipper [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound]
-//           [--gpio] [--state-file PATH]
+//           [--gpio] [--state-file PATH] [--settings PATH]
 //
 // Without --rotate, a full-screen picture is turned by 90 degrees when the
 // panel reports a landscape mode. Sound is off unless --sound is given. --gpio reads the arcade buttons from
 // the Raspberry Pi's pins (build with `make GPIO=1`). --state-file writes
 // "attract", "playing" or "over" to a file whenever that changes; the updater
-// on the Pi uses it to restart only when nobody is playing.
+// on the Pi uses it to restart only when nobody is playing. --settings names the
+// helper program for the settings menu (see settings.h).
 //   flipper --selftest            run automated games without a window
 //   flipper --screenshot out.bmp  render one frame to a file without a window
 
+#define _GNU_SOURCE
 #include <SDL.h>
 #include <math.h>
 #include <stdbool.h>
@@ -52,6 +54,8 @@
 
 // Button numbers, used for a USB gamepad and for the Pi's GPIO pins.
 enum { PAD_LEFT = 0, PAD_RIGHT = 1, PAD_START = 2, PAD_LAUNCH = 3, PAD_COUNT };
+
+static bool has_menu;            // a settings menu exists, so show its gear
 
 // The launch button charges while held; launch strength is how long it was held.
 #define LAUNCH_CHARGE_TIME 0.9   // seconds of holding for full strength
@@ -705,6 +709,13 @@ static void start_game(void) {
     game.state = PLAYING; game.score = 0; game.ball_no = 1; game.mult = 1;
     new_ball(); say("BALL 1", 1.5); sfx_start();
 }
+static void end_game(int state) {
+    reset_turn();
+    live = 0;
+    balls[0].active = false;
+    game.state = state; game.time = 0;
+    if (game.score > game.hi) { game.hi = game.score; save_hi(); }
+}
 static void ball_lost(void) {
     if (game.save_time > 0 && !game.tilt) {
         new_ball();
@@ -722,8 +733,7 @@ static void ball_lost(void) {
     live = 0;
     balls[0].active = false; sfx_drain();
     if (game.ball_no >= 3) {
-        game.state = OVER; game.time = 0;
-        if (game.score > game.hi) { game.hi = game.score; save_hi(); }
+        end_game(OVER);
     } else {
         char m[24];
         game.ball_no++; new_ball();
@@ -1221,6 +1231,8 @@ static void to_pixels(Uint32 *px) {
 // ---------------------------------------------------------------------------
 // Headless modes
 // ---------------------------------------------------------------------------
+#include "settings.h"
+
 static bool rules_test(void) {
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Failed: %s\n", #expr); return false; } } while (0)
     start_game();
@@ -1580,11 +1592,121 @@ static bool rules_test(void) {
 #undef CHECK
 }
 
+// Tells the updater whether someone is playing.
+#define ABANDONED 600            // seconds without a button before a waiting game no longer counts
+static const char *state_file;
+static double untouched;         // seconds since the last button or tap
+static int player_state(void) {
+    // The open menu counts as playing: no restart while someone types a password.
+    if (!settings_open() && game.state != PLAYING) return game.state;
+    return untouched < ABANDONED ? PLAYING : ATTRACT;
+}
+
+// Drives the settings menu with the buttons, without a helper program.
+static bool settings_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"settings_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    char name[33];
+    unescape(name, sizeof name, "Caf\\xc3\\xa9 \\\"1\\\"\\\\");
+    CHECK(!strcmp(name, "Caf\xc3\xa9 \"1\"\\"));
+    strcpy(job.out, "-40\tsecure\tHome\n-50\tsecure\tHome\n-60\topen\tCafe\nbroken\n");
+    show(MENU_NETWORKS, 0);
+    finish_job(JOB_SCAN);
+    CHECK(menu.nets == 2 && menu.net[0].secure && !menu.net[1].secure && menu.count == 4);
+    act(&menu.items[0]);
+    CHECK(menu.screen == MENU_KEYS && !strcmp(menu.chosen.ssid, "Home"));
+    // Every printable character can be typed, on one page or another.
+    bool seen[127] = { false };
+    for (menu.page = 0; menu.page < 3; menu.page++) {
+        layout();
+        for (int i = 0; i < menu.count; i++) {
+            const Item *it = &menu.items[i];
+            CHECK(it->x >= 0 && it->x+it->w <= W && it->y+it->h <= H);
+            if (it->act == DO_KEY) seen[it->arg] = true;
+        }
+    }
+    for (int c = 32; c < 127; c++) CHECK(seen[c]);
+    menu.page = 0;
+    show(MENU_KEYS, 10);
+    for (int i = 0; i < 7; i++) settings_input((bool[PAD_COUNT]){ [PAD_START] = i%2 == 0 }, .01);
+    CHECK(!strcmp(menu.pass, "qqqq"));
+    act(&menu.items[menu.count-1]);
+    CHECK(menu.screen == MENU_KEYS);           // too short to connect
+    settings_input((bool[PAD_COUNT]){ false }, .01);
+    settings_input((bool[PAD_COUNT]){ [PAD_LAUNCH] = true }, .01);
+    CHECK(menu.items[menu.focus].arg == 'a');
+    settings_input((bool[PAD_COUNT]){ [PAD_RIGHT] = true }, .01);
+    CHECK(menu.items[menu.focus].arg == 's');
+    for (int i = 0; i < 100; i++) act(&menu.items[menu.focus]);
+    CHECK(strlen(menu.pass) == 63);            // the longest Wi-Fi password
+    settings_tap(menu.items[menu.count-1].x+5, menu.items[menu.count-1].y+5);
+    CHECK(menu.screen == MENU_CONNECTING);
+    strcpy(job.out, "password\n");
+    finish_job(JOB_CONNECT);
+    CHECK(menu.screen == MENU_RESULT && !strcmp(menu.result, "Wrong password"));
+    memset(&menu, 0, sizeof menu);
+
+    // Mid-game START or the gear opens the menu; the game stands still until
+    // it is closed and the countdown is over.
+    const char *old = helper;
+    helper = "/nonexistent";
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, fire[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    start_game();
+    settings_input(fire, .01);
+    CHECK(!settings_open() && !settings_pause(.01));       // LAUNCH shoots the ball
+    settings_input(none, .01);
+    settings_input(start, .01);
+    CHECK(settings_open() && settings_pause(.01));
+    menu.idle = MENU_TIMEOUT+1;
+    settings_step(.01);
+    CHECK(settings_open());                                // a paused game waits
+    CHECK(player_state() == PLAYING);
+    untouched = ABANDONED;
+    CHECK(player_state() == ATTRACT);                      // but not forever for an update
+    untouched = 0;
+    settings_input(none, .01);
+    settings_input(fire, .01);
+    CHECK(!settings_open() && !settings_pause(.01));       // ball still in the lane
+    balls[0].x = 90; balls[0].y = 300;
+    settings_tap(W-30, 30);
+    CHECK(settings_open());
+    act(&(Item){ .act = DO_CLOSE });
+    CHECK(!settings_open() && settings_pause(RESUME_TIME/2) && settings_pause(RESUME_TIME/2) && !settings_pause(.01));
+    settings_tap(W/2, H-20);
+    CHECK(!settings_open());                               // the hint is only on the title screen
+
+    // Leaving the game asks first and keeps a new high score.
+    game.score = 500; game.hi = 100;
+    open_settings();
+    CHECK(menu.items[0].act == DO_CLOSE && menu.items[1].act == DO_ASK && menu.items[1].arg == DO_LEAVE);
+    act(&menu.items[1]);
+    CHECK(menu.screen == MENU_CONFIRM && menu.items[menu.focus].act == DO_MAIN);
+    act(&menu.items[0]);
+    CHECK(menu.screen == MENU_MAIN && game.state == PLAYING);
+    act(&menu.items[1]);
+    act(&menu.items[1]);
+    CHECK(!settings_open() && game.state == ATTRACT && !live && game.hi == 500 && !settings_pause(.01));
+    act(&(Item){ .act = DO_RESET });
+    CHECK(game.hi == 0 && menu.screen == MENU_MAIN);
+    strcpy(job.out, "updates\toff\nupdate\tcurrent\n");
+    finish_job(JOB_STATUS);
+    CHECK(!menu.updates && !strcmp(update_text(), "Up to date"));
+    act(&(Item){ .act = DO_CLOSE });
+    settings_input(none, .01);
+    settings_input(fire, .01);
+    CHECK(settings_open() && !settings_pause(.01));
+    while (job.kind) { job_poll(); SDL_Delay(1); }
+    game.hi = 0;
+    helper = old;
+    memset(&menu, 0, sizeof menu);
+    return true;
+#undef CHECK
+}
+
 // Plays automated games with a crude flipper policy and fails if a ball gets
 // stuck or the simulation produces nonsense.
 static int selftest(void) {
     const double strengths[] = { 0.55, 0.7, 0.85, 1.0, 0.6, 0.95, 0.75, 0.65 };
-    int failures = !rules_test();
+    int failures = !rules_test() + !settings_test();
     for (int g = 0; g < 8; g++) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;
@@ -1623,14 +1745,15 @@ static int screenshot(const char *path) {
 
 // ---------------------------------------------------------------------------
 // Buttons on the Raspberry Pi's GPIO pins: each switch connects its pin to
-// ground (pin 39), the pins have pull-ups, so pressed reads low.
+// ground, the pins have pull-ups, so pressed reads low. Every signal pin sits
+// right next to a ground pin, so both plugs of a button share one row.
 // ---------------------------------------------------------------------------
 #ifdef HAVE_GPIOD
 static const unsigned int gpio_lines[PAD_COUNT] = {
-    [PAD_LEFT] = 6,     // pin 31
-    [PAD_RIGHT] = 13,   // pin 33
-    [PAD_START] = 19,   // pin 35
-    [PAD_LAUNCH] = 26,  // pin 37
+    [PAD_LEFT] = 5,     // pin 29, ground on 30
+    [PAD_RIGHT] = 13,   // pin 33, ground on 34
+    [PAD_START] = 7,    // pin 26, ground on 25
+    [PAD_LAUNCH] = 21,  // pin 40, ground on 39
 };
 static struct gpiod_line_request *gpio_req;
 
@@ -1662,17 +1785,16 @@ static void gpio_read(bool *b) {
 }
 #endif
 
-// Tells the updater whether someone is playing.
-static const char *state_file;
 static void write_state(void) {
     static int last = -1;
-    if (!state_file || game.state == last) return;
-    last = game.state;
+    int state = player_state();
+    if (!state_file || state == last) return;
+    last = state;
     char tmp[1024];
     snprintf(tmp, sizeof tmp, "%s.tmp", state_file);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fputs(game.state == PLAYING ? "playing\n" : game.state == OVER ? "over\n" : "attract\n", f);
+    fputs(state == PLAYING ? "playing\n" : state == OVER ? "over\n" : "attract\n", f);
     fclose(f);
     rename(tmp, state_file);
 }
@@ -1692,9 +1814,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--sound")) sound = true;
         else if (!strcmp(argv[i], "--gpio")) use_gpio = true;
         else if (!strcmp(argv[i], "--state-file") && i + 1 < argc) state_file = argv[++i];
+        else if (!strcmp(argv[i], "--settings") && i + 1 < argc) { helper = argv[++i]; has_menu = true; }
         else if (!strcmp(argv[i], "--rotate") && i + 1 < argc) rotate = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
-        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
     }
     if (scale < 1) scale = 1;
     bool sideways = rotate == 90 || rotate == 270;
@@ -1731,14 +1854,16 @@ int main(int argc, char **argv) {
     if (use_gpio) fprintf(stderr, "built without GPIO support (make GPIO=1)\n");
 #endif
 
+    signal(SIGPIPE, SIG_IGN);
     load_hi();
     SDL_Joystick *joy = NULL;
-    bool kb_left = false, kb_right = false, kb_launch = false, pad_prev[8] = { false };
-    bool launch_was_held = false;
+    bool kb_left = false, kb_right = false, kb_launch = false, kb_start = false, pad_prev[8] = { false };
+    bool launch_was_held = false, mute[PAD_COUNT] = { false };
     double charge = 0;
     static Uint32 px[W * H];
     Uint64 last = SDL_GetPerformanceCounter();
-    double acc = 0;
+    double acc = 0, fit = 1;
+    int ow = W, oh = H, angle = 0;             // how the picture sits on the panel
 
     for (bool running = true; running;) {
         Uint64 c = SDL_GetPerformanceCounter();
@@ -1746,12 +1871,19 @@ int main(int argc, char **argv) {
         last = c;
         if (dt > 0.05) dt = 0.05;
 
+        double tap_x = 0, tap_y = 0;           // in panel pixels from the top left
+        bool tapped = false;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
             else if (ev.type == SDL_JOYDEVICEADDED && !joy) joy = SDL_JoystickOpen(ev.jdevice.which);
             else if (ev.type == SDL_JOYDEVICEREMOVED && joy && ev.jdevice.which == SDL_JoystickInstanceID(joy)) {
                 SDL_JoystickClose(joy); joy = NULL;
+            } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                int mw, mh;
+                SDL_GetWindowSize(win, &mw, &mh);
+                tap_x = (double)ev.button.x * ow / mw; tap_y = (double)ev.button.y * oh / mh;
+                tapped = true;
             } else if (ev.type == SDL_KEYDOWN || ev.type == SDL_KEYUP) {
                 bool down = ev.type == SDL_KEYDOWN;
                 if (down && ev.key.repeat) continue;
@@ -1759,9 +1891,9 @@ int main(int argc, char **argv) {
                 case SDL_SCANCODE_ESCAPE: if (down) running = false; break;
                 case SDL_SCANCODE_LEFT: case SDL_SCANCODE_Z: case SDL_SCANCODE_LSHIFT: kb_left = down; break;
                 case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_M: case SDL_SCANCODE_RSHIFT: kb_right = down; break;
-                case SDL_SCANCODE_X: if (down) nudge(1); break;
-                case SDL_SCANCODE_N: if (down) nudge(-1); break;
-                case SDL_SCANCODE_RETURN: if (down) press_start(); break;
+                case SDL_SCANCODE_X: if (down && !settings_pause(0)) nudge(1); break;
+                case SDL_SCANCODE_N: if (down && !settings_pause(0)) nudge(-1); break;
+                case SDL_SCANCODE_RETURN: kb_start = down; break;
                 case SDL_SCANCODE_SPACE: case SDL_SCANCODE_DOWN:
                     kb_launch = down; break;
                 default: break;
@@ -1778,34 +1910,62 @@ int main(int argc, char **argv) {
 #ifdef HAVE_GPIOD
         gpio_read(b);
 #endif
-        bool pad_left = b[PAD_LEFT], pad_right = b[PAD_RIGHT], pad_launch = b[PAD_LAUNCH];
+        b[PAD_LEFT] |= kb_left; b[PAD_RIGHT] |= kb_right; b[PAD_START] |= kb_start; b[PAD_LAUNCH] |= kb_launch;
+#ifdef __linux__
+        double u, v;
+        if (touch_read(&u, &v)) {
+            // A portrait touch grid already matches the picture; a landscape one matches the panel.
+            tapped = true;
+            if (touch_portrait && ow > oh) { double t = u; u = 1-v; v = t; }
+            tap_x = u * ow; tap_y = v * oh;
+        }
+#endif
+        untouched = tapped || b[PAD_LEFT] || b[PAD_RIGHT] || b[PAD_START] || b[PAD_LAUNCH] ? 0 : untouched + dt;
+        bool in_menu = settings_open();
+        settings_input(b, dt);
+        if (tapped) {
+            double x = (tap_x - ow / 2.0) / fit, y = (tap_y - oh / 2.0) / fit, t = x;
+            if (angle == 90) { x = y; y = -t; }
+            else if (angle == 180) { x = -x; y = -y; }
+            else if (angle == 270) { x = -y; y = t; }
+            settings_tap(x + W / 2.0, y + H / 2.0);
+        }
+        settings_step(dt);
+        // The press that opens or closes the menu must not reach the game.
+        // Neither may a button that is still held once the menu has closed.
+        in_menu |= settings_open();
+        for (int i = 0; i < PAD_COUNT; i++) {
+            mute[i] = in_menu || (mute[i] && b[i]);
+            if (mute[i]) b[i] = false;
+        }
         if (b[PAD_START] && !pad_prev[PAD_START]) press_start();
         memcpy(pad_prev, b, sizeof b);
 
         // Launch button: charge while held, fire on release.
-        bool launch_held = kb_launch || pad_launch;
-        if (launch_held && in_lane()) charge = fmin(1, charge + dt / LAUNCH_CHARGE_TIME);
+        bool launch_held = b[PAD_LAUNCH];
+        if (in_menu) charge = 0;               // opening the menu cancels a shot
+        else if (launch_held && in_lane()) charge = fmin(1, charge + dt / LAUNCH_CHARGE_TIME);
         else if (launch_was_held) { launch(charge); charge = 0; }
         launch_was_held = launch_held;
 
-        bool l = !game.tilt && (kb_left || pad_left), r = !game.tilt && (kb_right || pad_right);
+        bool l = !game.tilt && b[PAD_LEFT], r = !game.tilt && b[PAD_RIGHT];
         if ((l && !flippers[0].pressed) || (r && !flippers[1].pressed)) sfx_flip();
         if (l && !flippers[0].pressed) lane_change(-1);
         if (r && !flippers[1].pressed) lane_change(1);
         flippers[0].pressed = l; flippers[1].pressed = r;
 
-        for (acc += dt; acc >= SUB_DT; acc -= SUB_DT) step(SUB_DT);
+        if (!settings_pause(dt)) for (acc += dt; acc >= SUB_DT; acc -= SUB_DT) step(SUB_DT);
 
         write_state();
-        render(charge);
+        if (settings_open()) draw_settings();
+        else { render(charge); draw_overlay(); }
         to_pixels(px);
         SDL_UpdateTexture(tex, NULL, px, W * 4);
 
-        int ow, oh;
         SDL_GetRendererOutputSize(ren, &ow, &oh);
-        int angle = rotate >= 0 ? rotate : fullscreen && ow > oh ? 90 : 0;
+        angle = rotate >= 0 ? rotate : fullscreen && ow > oh ? 90 : 0;
         bool turned = angle == 90 || angle == 270;
-        double fit = fmin((double)ow / (turned ? H : W), (double)oh / (turned ? W : H));
+        fit = fmin((double)ow / (turned ? H : W), (double)oh / (turned ? W : H));
         int dw = lround(W * fit), dh = lround(H * fit);
         SDL_Rect dst = { (ow - dw) / 2, (oh - dh) / 2, dw, dh };
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);

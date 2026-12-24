@@ -14,7 +14,7 @@ disable_overscan=1
 disable_splash=1
 boot_delay=0
 
-# Buttons: GPIO 6, 13, 19, 26 (pins 31, 33, 35, 37; ground on 39). Inputs with pull-ups, pressed = low
-gpio=6,13,19,26=ip,pu
+# Buttons: GPIO 5, 13, 7, 21 (pins 29, 33, 26, 40, each next to a ground pin). Inputs with pull-ups, pressed = low
+gpio=5,7,13,21=ip,pu
 
 dtparam=audio=off

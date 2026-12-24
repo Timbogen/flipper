@@ -1,0 +1,153 @@
+#!/bin/sh
+# Wi-Fi, update and power settings, used at boot and by the game's settings menu.
+#   flipper-wifi up           connect to the network in /boot/settings.txt
+#   flipper-wifi status       "key<TAB>value" lines: version, updates, update, ssid, ip
+#   flipper-wifi scan         "signal<TAB>secure|open<TAB>ssid" lines, strongest first
+#   flipper-wifi connect      reads SSID and password as two lines; saves them only
+#                             if they work. Prints ok, noaddress, password, refused, notfound or failed
+#   flipper-wifi updates on|off
+#   flipper-wifi update       looks for a new version in the background; see status
+#   flipper-wifi poweroff
+CONF=/run/wpa_supplicant.conf
+PID=/run/wpa_supplicant.pid
+DHCP=/run/udhcpc-wlan0.pid
+SETTINGS=/boot/settings.txt
+TAB="$(printf '\t')"
+umask 077
+
+wpa() { wpa_cli -p /run/wpa_supplicant -i wlan0 "$@" 2>/dev/null; }
+field() { wpa status | sed -n "s/^$1=//p"; }
+address() { ip -4 -o addr show "$1" 2>/dev/null | sed -n 's/.* inet \([0-9.]*\).*/\1/p' | head -1; }
+
+# save KEY VALUE [KEY VALUE ...]: replaces the lines in settings.txt, adds missing ones
+save() {
+	cp $SETTINGS /run/settings.new || return 1
+	while [ $# -gt 1 ]; do
+		KEY="$1" VALUE="$2" awk '
+			BEGIN { k = ENVIRON["KEY"]; line = k "=\"" ENVIRON["VALUE"] "\"" }
+			$0 ~ "^[ \t]*" k "[ \t]*=" { if (!done) print line; done = 1; next }
+			{ print }
+			END { if (!done) print line }' /run/settings.new > /run/settings.tmp || return 1
+		mv /run/settings.tmp /run/settings.new
+		shift 2
+	done
+	# Write next to the old file first: losing power halfway must not lose it
+	cp /run/settings.new $SETTINGS.new && sync && mv $SETTINGS.new $SETTINGS && sync
+	rm -f /run/settings.new
+}
+
+# configure SSID PASSWORD: (re)starts wpa_supplicant; an empty SSID only allows scanning
+configure() {
+	country=$(flipper-settings WIFI_COUNTRY)
+	{
+		echo "ctrl_interface=/run/wpa_supplicant"
+		echo "country=${country:-DE}"
+		if [ -n "$1" ]; then
+			echo "network={"
+			echo "	ssid=$(printf %s "$1" | hexdump -v -e '1/1 "%02x"')"
+			echo "	scan_ssid=1"
+			if [ -n "$2" ]; then
+				wpa_passphrase "$1" "$2" | grep '^[[:space:]]*psk='
+			else
+				echo "	key_mgmt=NONE"
+			fi
+			echo "}"
+		fi
+	} > $CONF
+	for f in $DHCP $PID; do
+		[ -f $f ] && kill "$(cat $f)" 2>/dev/null
+		rm -f $f
+	done
+	i=0
+	while pidof wpa_supplicant >/dev/null && [ $i -lt 20 ]; do sleep 0.2; i=$((i + 1)); done
+	ip addr flush dev wlan0
+	wpa_supplicant -B -i wlan0 -c $CONF -P $PID 9>&- >/dev/null 2>&1
+}
+dhcp() { udhcpc -i wlan0 -b -S -t 5 -T 2 -p $DHCP -x hostname:flipper 9>&- >/dev/null 2>&1; }
+up() {
+	ssid=$(flipper-settings WIFI_SSID)
+	[ -n "$ssid" ] || return 1
+	configure "$ssid" "$(flipper-settings WIFI_PASSWORD)"
+	dhcp
+	return 0
+}
+
+# One change at a time. The daemons must not inherit the lock (9>&- above).
+exec 9>/run/flipper-wifi.lock
+case "$1" in up|scan|connect|updates) flock 9 ;; esac
+
+case "$1" in
+up) up ;;
+status)
+	echo "version$TAB$(cat /etc/flipper-version)"
+	[ "$(flipper-settings AUTO_UPDATE)" = off ] && echo "updates${TAB}off" || echo "updates${TAB}on"
+	[ -f /run/flipper-update-state ] && echo "update$TAB$(cat /run/flipper-update-state)"
+	[ "$(field wpa_state)" = COMPLETED ] && echo "ssid$TAB$(field ssid)"
+	a=$(address wlan0); a=${a:-$(address eth0)}
+	[ -n "$a" ] && echo "ip$TAB$a"
+	;;
+scan)
+	pidof wpa_supplicant >/dev/null || configure "" ""
+	i=0
+	while [ "$(wpa ping)" != PONG ] && [ $i -lt 10 ]; do sleep 0.5; i=$((i + 1)); done
+	i=0
+	while [ "$(wpa scan)" != OK ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+	sleep 5
+	# Columns: bssid, frequency, signal, flags, ssid. Company logins (EAP), WEP
+	# and WPA3-only networks cannot be used with a simple password here.
+	wpa scan_results | awk -F '\t' 'NF >= 5 && $5 != "" {
+		if ($4 ~ /WPA[^]]*PSK/) kind = "secure"
+		else if ($4 ~ /WPA|RSN|WEP|SAE|EAP|OWE/) next
+		else kind = "open"
+		print $3 "\t" kind "\t" $5
+	}' | sort -rn | awk -F '\t' '!seen[$3]++'
+	;;
+connect)
+	IFS= read -r ssid
+	IFS= read -r pass
+	[ -n "$ssid" ] || { echo failed; exit 1; }
+	configure "$ssid" "$pass"
+	result=notfound
+	i=0
+	while [ $i -lt 25 ]; do
+		sleep 1
+		i=$((i + 1))
+		case "$(field wpa_state)" in
+		COMPLETED) result=ok; break ;;
+		4WAY_HANDSHAKE|GROUP_HANDSHAKE) result=failed ;;
+		ASSOCIATING|ASSOCIATED|AUTHENTICATING) [ $result = failed ] || result=refused ;;
+		esac
+		if wpa list_networks | grep -q TEMP-DISABLED; then
+			# The password is only checked in the handshake. Without one the router
+			# turned us away, which some do at first to push devices to 5 GHz: go on
+			if [ $result = failed ]; then
+				[ -n "$pass" ] && result=password
+				break
+			fi
+			result=refused
+			wpa enable_network 0 >/dev/null
+		fi
+	done
+	if [ $result = ok ]; then
+		save WIFI_SSID "$ssid" WIFI_PASSWORD "$pass" || result=failed
+		dhcp
+		[ $result != ok ] || [ -n "$(address wlan0)" ] || result=noaddress
+	else
+		# Back to the network that worked before, or to none
+		{ up || configure "" ""; } >/dev/null 2>&1 &
+	fi
+	echo $result
+	;;
+updates)
+	case "$2" in on|off) save AUTO_UPDATE "$2" ;; esac
+	;;
+update)
+	if [ -z "$(address eth0)$(address wlan0)" ]; then
+		echo offline > /run/flipper-update-state
+	else
+		/usr/sbin/flipper-update </dev/null >/dev/null 2>&1 9>&- &
+	fi
+	;;
+poweroff) poweroff ;;
+*) sed -n '2,10p' "$0"; exit 2 ;;
+esac

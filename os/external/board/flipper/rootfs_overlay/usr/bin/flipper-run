@@ -2,4 +2,7 @@
 # Started (and restarted) by init: the game, full screen on the panel.
 export SDL_VIDEODRIVER=kmsdrm
 export HOME=/data/flipper XDG_DATA_HOME=/data/flipper
-exec /usr/bin/flipper --fullscreen --gpio --state-file /run/flipper-state >>/tmp/flipper.log 2>&1
+# The display driver may still be loading this early after power-on
+i=0
+while ! ls /sys/class/drm/card*-HDMI-* >/dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+exec /usr/bin/flipper --fullscreen --gpio --state-file /run/flipper-state --settings /usr/bin/flipper-wifi >>/tmp/flipper.log 2>&1

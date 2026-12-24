@@ -22,16 +22,31 @@ updates itself from GitHub releases.
 
 ## Buttons
 
-| Button | Pin | GPIO |
-|---|---|---|
-| Left flipper | 31 | 6 |
-| Right flipper | 33 | 13 |
-| Start | 35 | 19 |
-| Launch | 37 | 26 |
-| Ground (the other tab of every button) | 39 | GND |
+| Button | Signal pin | GPIO | Ground pin beside it |
+|---|---|---|---|
+| Left flipper | 29 | 5 | 30 |
+| Right flipper | 33 | 13 | 34 |
+| Start | 26 | 7 | 25 |
+| Launch | 40 | 21 | 39 |
 
-Every button has two tabs: one goes to its own pin, the other to ground. The
-five plugs sit side by side in one row.
+Every button has two tabs: one goes to its signal pin, the other to ground. The
+two plugs of a button sit side by side in one row across the header.
+
+## Settings on the flipper
+
+Press **Launch** on the title screen or **Start** during a game, or tap the gear
+in the top right corner. A running game pauses and continues after a short
+countdown. The flippers move, **Start** selects and
+**Launch** goes back, or down one row on the keyboard. *Wi-Fi* lists the networks
+nearby and asks for the password. It is saved on the card only once it has
+worked. *Automatic updates* turns updates on or off and *Update now* looks for a
+new version right away. *Reset high score*, *Leave the game* and *Switch off* ask
+first. Once the screen is dark after switching off, wait 10 seconds before you
+unplug the flipper; plug it back in to start it. The menu closes by itself
+after 3 minutes, except while a game is paused.
+
+If the display's touch USB cable is plugged into the Pi, tapping works too.
+Networks that need a company login, WEP or WPA3 only are not listed.
 
 ## Updates
 
@@ -41,7 +56,7 @@ five plugs sit side by side in one row.
   played for 2 minutes.
 - If the new version does not start the game properly, the flipper goes back
   to the previous version by itself.
-- `AUTO_UPDATE="off"` in `settings.txt` turns this off.
+- `AUTO_UPDATE="off"` in `settings.txt` or the settings menu turns this off.
 
 ## If you build your own
 
