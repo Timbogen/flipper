@@ -13,3 +13,7 @@ docs/*.pdf
 .idea/
 .DS_Store
 /generated_images/
+
+# Raw footage and renders for the product video
+/video/footage/
+/video/build/
