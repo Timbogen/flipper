@@ -1,5 +1,6 @@
 game/flipper
 *.bmp
+!os/external/board/flipper/logo.bmp
 cad/build/
 /result.json
 os/keys/key.pem

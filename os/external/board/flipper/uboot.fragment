@@ -1,3 +1,6 @@
 # Boot straight away, no countdown
 CONFIG_BOOTDELAY=-2
 CONFIG_CMD_SETEXPR=y
+# Nothing here needs USB, PCI or the network: go straight to the boot script
+# CONFIG_USE_PREBOOT is not set
+CONFIG_BOOTCOMMAND="load mmc 0:1 ${scriptaddr} boot.scr && source ${scriptaddr}; bootflow scan"

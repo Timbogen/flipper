@@ -14,3 +14,5 @@ CONFIG_PANIC_TIMEOUT=5
 # CONFIG_LOGO is not set
 # Plain .ko files: simplest for modprobe, the space does not matter
 # CONFIG_MODULE_COMPRESS is not set
+# Leave the start screen logo alone until the game draws
+CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y

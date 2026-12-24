@@ -85,6 +85,10 @@ keys into `os/keys` and build the image with `os/build.sh`.
 - Layout: partition 1 boot (FAT, firmware, U-Boot, `settings.txt`,
   `uboot.env`), 2 and 3 system slots A and B (ext4, read-only), 4 data (ext4:
   high score, SSH host keys, downloads).
+- Updates replace only the system slots. A new U-Boot, `config.txt` or start logo
+  (`board/flipper/logo.c`) reaches an existing flipper by copying the file to
+  `/boot` (keep the old one next to it, there is no automatic fallback) or by
+  writing the card again. Its saved `uboot.env` also overrides new defaults.
 - Boot: firmware → U-Boot (`board/flipper/boot.cmd` picks the slot, 3 tries
   each) → kernel from the slot. `flipper-health` marks the slot good once the
   game has run for 20 s.

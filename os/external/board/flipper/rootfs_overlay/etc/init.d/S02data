@@ -4,4 +4,12 @@ case "$1" in
 start)
 	mkdir -p /data/dropbear /data/rauc /data/flipper
 	;;
+stop)
+	# Last script to stop: the game keeps files open here, which would keep
+	# init from unmounting the partition cleanly
+	killall flipper 2>/dev/null
+	i=0
+	while pidof flipper >/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+	sync
+	;;
 esac
