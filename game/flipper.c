@@ -1,17 +1,20 @@
-// Flipper: 1-bit pixel-art pinball.
+// Flipper: 1-bit pixel-art pinball, a racing game, Comb, Floe, Abyss, Glim and Kettle in colour.
 //
 // VOID renders at 720x1540. The first 120 pixels belong to the scoreboard;
 // the table below is laid out as 600x1200 art (three art pixels per physics
 // unit) and drawn enlarged to 710x1420.
 //   flipper [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound]
-//           [--gpio] [--state-file PATH] [--settings PATH]
+//           [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle]
 //
 // Without --rotate, a full-screen picture is turned by 90 degrees when the
 // panel reports a landscape mode. Sound is off unless --sound is given. --gpio reads the arcade buttons from
 // the Raspberry Pi's pins (build with `make GPIO=1`). --state-file writes
 // "attract", "playing" or "over" to a file whenever that changes; the updater
 // on the Pi uses it to restart only when nobody is playing. --settings names the
-// helper program for the settings menu (see settings.h).
+// helper program for the settings menu (see settings.h). The menu also switches to
+// the other games, GRAND PRIX (racer.h), COMB (comb.h), FLOE
+// (floe.h), ABYSS (abyss.h), GLIM (glim.h) and KETTLE (kettle.h); --race, --comb,
+// --floe, --abyss, --glim and --kettle start with them.
 //   flipper --selftest            run automated games without a window
 //   flipper --screenshot out.bmp  render one frame to a file without a window
 
@@ -187,13 +190,16 @@ enum { SQUARE, SAW };
 typedef struct { bool active; double f0, f1, dur, vol, t, phase; int type; } Voice;
 static Voice voices[VOICES];
 static SDL_AudioDeviceID audio_dev;
+static volatile double engine_hz;     // the racing car's engine, 0 while it is silent
 
 static void audio_cb(void *ud, Uint8 *stream, int len) {
     (void)ud;
     Sint16 *out = (Sint16 *)stream;
     int n = len / 2;
     for (int i = 0; i < n; i++) {
-        double s = 0;
+        double s = 0, hz = engine_hz;
+        static double turn;
+        if (hz > 0) { turn += hz / RATE; turn -= floor(turn); s = .05 * (2 * turn - 1) + (fmod(turn * 3, 1) < .5 ? .025 : -.025); }
         for (int k = 0; k < VOICES; k++) {
             Voice *v = &voices[k];
             if (!v->active) continue;
@@ -547,21 +553,20 @@ static struct {
 } game;
 static bool persist_hi = true;
 
-static char *hi_path(void) {
-    static char path[1024];
-    char *dir = SDL_GetPrefPath("flipper", "flipper");
+static FILE *data_file(const char *name, const char *mode) {
+    char path[1024], *dir = SDL_GetPrefPath("flipper", "flipper");
     if (!dir) return NULL;
-    snprintf(path, sizeof path, "%shighscore", dir);
+    snprintf(path, sizeof path, "%s%s", dir, name);
     SDL_free(dir);
-    return path;
+    return fopen(path, mode);
 }
 static void load_hi(void) {
-    char *p = hi_path(); FILE *f = p ? fopen(p, "r") : NULL;
+    FILE *f = data_file("highscore", "r");
     if (f) { if (fscanf(f, "%d", &game.hi) != 1) game.hi = 0; fclose(f); }
 }
 static void save_hi(void) {
     if (!persist_hi) return;
-    char *p = hi_path(); FILE *f = p ? fopen(p, "w") : NULL;
+    FILE *f = data_file("highscore", "w");
     if (f) { fprintf(f, "%d\n", game.hi); fclose(f); }
 }
 
@@ -1248,13 +1253,28 @@ static void move_ball(Ball *moving, double dt) {
 // ---------------------------------------------------------------------------
 #include "display.h"
 
+// VOID and the menu only use the first two colours, the other games all of them.
+enum { BLACK, WHITE, TAR, DARK, GREY, STONE, ASPHALT1, ASPHALT2, SHADE, NAVY, BLUE, SKY1, SKY2, SKY3, MAUVE, RED,
+       ORANGE, SALMON, PINK, YELLOW, SAND, CREAM, BROWN, ROOF, GRASS1, GRASS2, GREEN, PINEGREEN, LIME, HILL, CYAN, PURPLE, COLOURS };
+static const Uint32 palette[COLOURS] = {
+    0xFF000000, 0xFFFFFFFF, 0xFF1C1C24, 0xFF3C3C48, 0xFF747480, 0xFFB0B0B8, 0xFF54545C, 0xFF5C5C64, 0xFF402838, 0xFF101850,
+    0xFF1848C0, 0xFF4088F0, 0xFF80B8F8, 0xFFC0E0F8, 0xFF7868A0, 0xFFE01820, 0xFFF07818, 0xFFF89080, 0xFFF0A8C0, 0xFFF8E030,
+    0xFFD0A860, 0xFFF0DCA8, 0xFF704820, 0xFFB04830, 0xFF38A038, 0xFF309030, 0xFF287830, 0xFF104820, 0xFF80E040, 0xFF407858, 0xFF30D0E8, 0xFFA040D0,
+};
 static void to_pixels(Uint32 *px) {
-    for (int i = 0; i < W * H; i++) px[i] = buf[i] ? 0xFFFFFFFFu : 0xFF000000u;
+    for (int i = 0; i < W * H; i++) px[i] = palette[buf[i]];
 }
 
 // ---------------------------------------------------------------------------
 // Headless modes
 // ---------------------------------------------------------------------------
+#include "racer.h"
+#include "comb.h"
+#include "floe.h"
+#include "abyss.h"
+#include "glim.h"
+#include "kettle.h"
+#include "games.h"
 #include "settings.h"
 
 static bool rules_test(void) {
@@ -1690,8 +1710,519 @@ static const char *state_file;
 static double untouched;         // seconds since the last button or tap
 static int player_state(void) {
     // The open menu counts as playing: no restart while someone types a password.
-    if (!settings_open() && game.state != PLAYING) return game.state;
+    if (!settings_open() && play_state() != PLAYING) return play_state();
     return untouched < ABANDONED ? PLAYING : ATTRACT;
+}
+
+// Plays Comb through its buttons and by itself.
+static bool comb_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"comb_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, fire[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    const bool left[PAD_COUNT] = { [PAD_LEFT] = true };
+    app = COMB_GAME;
+    comb_title();
+    comb_input(none, false, .01); comb_input(start, false, .01);
+    CHECK(play_state() == PLAYING);
+    // Neighbours know each other, in even and in odd columns.
+    for (int c = 3; c < 5; c++) for (int d = 0; d < 6; d++) {
+        int u, v, x, y;
+        comb_beside(c, 5, d, &u, &v); comb_beside(u, v, (d+3)%6, &x, &y);
+        CHECK(x == c && y == 5);
+    }
+    // Six turns bring every shape back.
+    for (int shape = 0; shape < 3; shape++) {
+        Trio t = comb.now = (Trio){ .shape = shape, .c = 4, .r = 5, .col = { 1, 2, 3 } };
+        for (int i = 0; i < 6; i++) CHECK(turn_trio());
+        CHECK(!memcmp(&t, &comb.now, sizeof t));
+    }
+    // START turns once per press. LAUNCH drops within a fraction of a second.
+    comb_input(none, false, .001);
+    for (int i = 0; i < 5; i++) comb_input(start, false, .001);
+    CHECK(comb.now.turn == 1);
+    comb.now = (Trio){ .shape = 0, .turn = 0, .c = 2, .r = 1, .col = { 1, 2, 3 } };       // one above the pivot, one right of it
+    comb_input(none, false, .001);
+    int frames = 0;
+    for (; !comb.cell[COMB_H-1][2] && frames < 60; frames++) comb_input(fire, false, 1/60.);
+    CHECK(frames >= 8 && frames <= 25);
+    for (int i = 0; i < 40; i++) comb_input(fire, false, 1/60.);
+    CHECK(comb.cell[COMB_H-1][2] == 1 && comb.cell[COMB_H-2][2] == 2 && comb.cell[COMB_H-1][3] == 3 && comb.drop <= 0);
+    // It starts briskly and only gets faster.
+    CHECK(comb_pace(1) < .65);
+    for (int i = 1; i < 20; i++) CHECK(comb_pace(i+1) <= comb_pace(i));
+    // A held flipper runs to the wall. A paused game stands still.
+    memset(comb.cell, 0, sizeof comb.cell);
+    comb.now = (Trio){ .shape = 0, .c = 6, .r = 3, .col = { 1, 2, 3 } };
+    comb_input(none, false, .001); comb_input(left, false, .001);
+    CHECK(comb.now.c == 5);
+    for (int i = 0; i < 60; i++) comb_input(left, false, .01);
+    CHECK(comb.now.c == 0);
+    Trio still = comb.now;
+    for (int i = 0; i < 500; i++) comb_input(left, true, .01);
+    CHECK(!memcmp(&still, &comb.now, sizeof still));
+    // Three of a colour stay, a fourth makes honey, and what lies above comes down.
+    start_comb();
+    comb.cell[COMB_H-1][0] = comb.cell[COMB_H-1][1] = comb.cell[COMB_H-1][2] = 1;
+    CHECK(!find_ripe());
+    comb.cell[COMB_H-2][0] = 1; comb.cell[COMB_H-3][0] = 2;
+    CHECK(find_ripe() == 4);
+    comb.chain = 1; take_honey();
+    CHECK(comb.cell[COMB_H-1][0] == 2 && !comb.cell[COMB_H-2][0] && !comb.cell[COMB_H-1][1] && comb.honey == 4 && comb.score == 40);
+    // Jelly takes the colour that helps.
+    memset(comb.cell, 0, sizeof comb.cell); memset(comb.off, 0, sizeof comb.off);
+    comb.cell[COMB_H-1][4] = comb.cell[COMB_H-1][5] = comb.cell[COMB_H-1][6] = 3; comb.cell[COMB_H-2][4] = ROYAL;
+    CHECK(find_ripe() == 4 && comb.cell[COMB_H-2][4] == 3);
+    // The robot lasts, and dropping everything in one place ends the game.
+    start_comb();
+    comb.seed = 1;
+    int trios = 0;
+    for (; trios < 700 && comb.state == PLAYING; trios++) { comb_robot(); comb_settle(); }
+    printf("comb: %d trios, %d cells of honey, level %d, score %d\n", trios, comb.honey, comb.level, comb.score);
+    CHECK(comb.honey > 800 && comb.level == 20);
+    start_comb();
+    comb.hi = 0;
+    for (int i = 0; i < 60*900 && comb.state == PLAYING; i++) comb_input(none, false, 1/60.);
+    CHECK(play_state() == OVER && comb.hi == comb.score);
+    comb_input(start, false, .01);
+    CHECK(play_state() == OVER);                           // not before one second
+    for (int i = 0; i < 110; i++) comb_input(none, false, .01);
+    comb_input(start, false, .01);
+    CHECK(play_state() == PLAYING);
+    // Taking the pictures for the menu leaves nothing behind.
+    game.hi = 123; comb.hi = 45; floe.hi = 67; aby.hi = 89; glim.hi = 12; ket.hi = 34; race.choice = SPA; app = VOID_GAME;
+    bool keep = persist_hi;
+    take_shots();
+    CHECK(game.hi == 123 && comb.hi == 45 && floe.hi == 67 && aby.hi == 89 && glim.hi == 12 && ket.hi == 34 && race.choice == SPA && app == VOID_GAME && persist_hi == keep);
+    demo_glim();
+    CHECK(glim.score >= 6 && glim.state == PLAYING);       // even with a button held before
+    glim_title();
+    CHECK(game.state == ATTRACT && race.state == ATTRACT && comb.state == ATTRACT && floe.state == ATTRACT && aby.state == ATTRACT && glim.state == ATTRACT && ket.state == ATTRACT && !live);
+    game.hi = comb.hi = floe.hi = aby.hi = glim.hi = ket.hi = 0;
+    return true;
+#undef CHECK
+}
+
+// Flies Floe through its buttons and by itself.
+static bool floe_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"floe_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, up[PAD_COUNT] = { [PAD_START] = true }, rope[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    const double dt = 1/60.;
+    app = FLOE_GAME;
+    floe_title();
+    floe_input(none, false, dt); floe_input(up, false, dt);
+    CHECK(play_state() == PLAYING && animals(ON_ICE) == ANIMALS && floe.ships == SHIPS);
+    // It rises while START is held, sinks without harm and floats.
+    for (int i = 0; i < 60*8; i++) floe_input(up, false, dt);
+    CHECK(floe.y == FLOE_CEILING);
+    double still = floe.y;
+    for (int i = 0; i < 100; i++) floe_input(up, true, dt);
+    CHECK(floe.y == still);
+    floe.x = floe.ice[0].x; floe.gull_t = 1e9;
+    for (int i = 0; i < CLOUDS; i++) floe.cloud[i].rest = 1e9;
+    for (int i = 0; i < 60*8; i++) floe_input(none, false, dt);
+    CHECK(floe.y == 12 && floe.ships == SHIPS);
+    // Both animals of a floe come up the rope and are let down at home.
+    start_floe();
+    floe.gull_t = 1e9;
+    for (int i = 0; i < CLOUDS; i++) floe.cloud[i].rest = 1e9;
+    floe.x = floe.ice[0].x;
+    for (int i = 0; i < 60*3; i++) { floe.y = 60; floe.vy = 0; floe_input(rope, false, dt); }
+    CHECK(animals(IN_BASKET) == 2 && floe.rope == ROPE_MAX);
+    floe.x = HOME_X;
+    for (int i = 0; i < 60; i++) { floe.y = 90; floe.vy = 0; floe_input(rope, false, dt); }
+    CHECK(animals(SAFE_HOME) == 2 && floe.score == 225);
+    // No more than six fit in.
+    for (int i = 0; i < BASKET; i++) floe.who[i].state = IN_BASKET;
+    floe.who[8].state = SWIMMING; floe.who[8].t = 9; floe.who[8].x = floe.x = 300;
+    for (int i = 0; i < 60; i++) { floe.y = 60; floe.vy = 0; floe_input(rope, false, dt); }
+    CHECK(animals(IN_BASKET) == BASKET && floe.who[8].state == SWIMMING);
+    // Lightning gives a warning, costs the airship, and whoever was aboard swims.
+    floe.safe = 0; floe.cloud[0].x = floe.x; floe.cloud[0].rest = 0;
+    floe_input(none, false, dt);
+    CHECK(floe.cloud[0].charge > 1);
+    for (int i = 0; i < 60*1.6; i++) floe_input(none, false, dt);
+    CHECK(floe.gone > 0 && floe.ships == SHIPS-1 && !animals(IN_BASKET) && animals(SWIMMING) == BASKET+1);
+    for (int i = 0; i < 60*2.4; i++) floe_input(none, false, dt);
+    CHECK(floe.gone <= 0 && fabs(floe.x-HOME_X) < 1 && floe.safe > 1);
+    // A melting floe puts its animals into the water, and in the end they swim off.
+    floe.ice[7].life = .01;
+    floe_input(none, false, dt); floe_input(none, false, dt);
+    CHECK(floe.who[14].state == SWIMMING && floe.who[15].state == SWIMMING);
+    for (int i = 0; i < 60*(SWIM_TIME+1); i++) floe_input(none, false, dt);
+    CHECK(floe.who[14].state == SWAM_OFF);
+    // The last airship ends the game.
+    floe.ships = 1; floe.safe = 0; floe.gone = 0; floe.hi = 5; floe.score = 6;
+    floe_crash();
+    for (int i = 0; i < 60*2.4; i++) floe_input(none, false, dt);
+    CHECK(play_state() == OVER && floe.record && floe.hi == 6);
+    // The robot gets through the first night.
+    int won = 0, home = 0;
+    for (int run = 0; run < 6; run++) {
+        bool b[PAD_COUNT];
+        start_floe();
+        floe.seed = 100u*(unsigned)run+1; new_night();
+        int i = 0;
+        for (; i < 60*400 && floe.state == PLAYING && floe.done <= 0; i++) {
+            floe_robot(b); floe_input(b, false, dt);
+            CHECK(floe.x >= 30 && floe.x <= SEA_W-30 && floe.y <= FLOE_CEILING && floe.cam >= -1 && floe.cam <= SEA_W-RW+1);
+            CHECK(animals(IN_BASKET) <= BASKET);
+        }
+        home += animals(SAFE_HOME); won += floe.done > 0 && animals(SAFE_HOME)*2 >= ANIMALS;
+        printf("floe: %d safe, %d gone, %d ships, %d s, score %d\n", animals(SAFE_HOME), animals(SWAM_OFF), floe.ships, i/60, floe.score);
+        if (floe.done > 0) { for (i = 0; i < 60*5; i++) floe_input(none, false, dt); CHECK(floe.night == 2 || floe.state == OVER); }
+    }
+    CHECK(won >= 5 && home > 6*11);
+    floe.hi = 0;
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Plays Abyss through its buttons and by itself.
+static bool abyss_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"abyss_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, fire[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    const bool left[PAD_COUNT] = { [PAD_LEFT] = true };
+    const double dt = 1/60.;
+    app = ABYSS_GAME;
+    aby_title();
+    aby_input(none, false, dt); aby_input(start, false, dt);
+    CHECK(play_state() == PLAYING && aby.stage == 1 && aby.left == SUBS && aby.bombs == 2);
+    // All of them find their place, each its own.
+    aby.dive = 1e9; aby.safe = 1e9;
+    for (int i = 0; i < 60*22; i++) aby_input(none, false, dt);
+    for (int i = 0; i < SHOAL; i++) {
+        const Creature *e = &aby.fish[i];
+        CHECK(e->state == PARKED && e->x > 8 && e->x < RW-8 && e->y > ABY_TOP+8 && e->y < 200);
+        for (int k = 0; k < i; k++) CHECK(hypot(e->x-aby.fish[k].x, e->y-aby.fish[k].y) > 12);
+    }
+    // The submarine stays inside, a paused game stands still, a held button keeps shooting.
+    for (int i = 0; i < 180; i++) aby_input(left, false, dt);
+    CHECK(aby.x == 10);
+    double still = aby.clock;
+    aby_input(left, true, dt);
+    CHECK(aby.clock == still);
+    aby.x = aby.fish[0].x;
+    for (int i = 0; i < 180; i++) aby_input(fire, false, dt);
+    CHECK(aby.hits > 0 && aby.score >= 50);
+    // A bomb hits whoever flies and nobody else.
+    Creature *angler = NULL, *jelly = NULL;
+    for (int i = 0; i < SHOAL; i++) {
+        if (aby.fish[i].kind == ANGLER && !angler) angler = &aby.fish[i];
+        if (aby.fish[i].kind == JELLY && aby.fish[i].state == PARKED) jelly = &aby.fish[i];
+    }
+    int parked = 0, after = 0;
+    for (int i = 0; i < SHOAL; i++) parked += aby.fish[i].state == PARKED;
+    jelly->state = DIVING; jelly->t = 1; jelly->y = 250;
+    aby_input(none, false, dt); aby_input(start, false, dt);
+    for (int i = 0; i < SHOAL; i++) after += aby.fish[i].state == PARKED;
+    CHECK(jelly->state == DEAD && after == parked-1 && aby.bombs == 1);
+    // The light takes the submarine; the next one frees it and they swim as two.
+    aby.safe = 0; aby.x = 120;
+    angler->state = BEAMING; angler->beam = true; angler->t = 0; angler->x = 120; angler->y = BEAM_Y; angler->hp = 2;
+    for (int i = 0; i < 60*4 && !angler->carries; i++) aby_input(none, false, dt);
+    CHECK(angler->carries && aby.left == SUBS-1);
+    for (int i = 0; i < 60*3; i++) aby_input(none, false, dt);
+    CHECK(aby.gone <= 0);
+    angler->hp = 1; hit_fish(angler);
+    for (int i = 0; i < 60*5 && !aby.twin; i++) aby_input(none, false, dt);
+    CHECK(aby.twin && aby.left == SUBS-1);
+    // A hit costs half of the twin, the next one the submarine.
+    aby.safe = 0; aby_hit(aby.x+8);
+    CHECK(!aby.twin && aby.left == SUBS-1 && aby.gone <= 0);
+    aby.safe = 0; aby_hit(aby.x);
+    CHECK(aby.left == SUBS-2 && aby.gone > 0);
+    // The last one ends the game.
+    aby.gone = 0; aby.safe = 0; aby.left = 1; aby.hi = 5;
+    aby_hit(aby.x);
+    for (int i = 0; i < 60*BACK_TIME+3; i++) aby_input(none, false, dt);
+    CHECK(play_state() == OVER && aby.record && aby.hi == aby.score);
+    // The robot gets past the first bonus stage, and nothing ever leaves the rails.
+    int far = 0;
+    for (int run = 0; run < 6; run++) {
+        bool b[PAD_COUNT];
+        start_abyss();
+        aby.seed = 100u*(unsigned)run+1;
+        int i = 0;
+        for (; i < 60*400 && aby.state == PLAYING && aby.stage < 8; i++) {
+            aby_robot(b); aby_input(b, false, dt);
+            CHECK(aby.x >= 10 && aby.x <= RW-10 && aby.stage_t < 200);
+            for (int k = 0; k < SHOAL; k++) CHECK(isfinite(aby.fish[k].x) && fabs(aby.fish[k].x-RW/2) < 260 && fabs(aby.fish[k].y-RH/2) < 340);
+        }
+        far += aby.stage >= 4;
+        printf("abyss: stage %d after %d s, score %d\n", aby.stage, i/60, aby.score);
+    }
+    CHECK(far >= 4);
+    aby.hi = 0;
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Flies Glim through its buttons and by itself.
+static bool glim_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"glim_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true };
+    const double dt = 1/60.;
+    app = GLIM_GAME;
+    glim_title();
+    glim_input(none, false, dt); glim_input(start, false, dt);
+    CHECK(play_state() == PLAYING && glim.ready);
+    for (int i = 0; i < 600; i++) glim_input(none, false, dt);
+    CHECK(glim.ready && glim.score == 0);                  // it waits for the first beat
+    // Every button beats once per press, and a paused game stands still.
+    for (int pad = 0; pad < PAD_COUNT; pad++) {
+        bool b[PAD_COUNT] = { false };
+        b[pad] = true;
+        glim.y = 200; glim.vy = 100;
+        glim_input(none, false, dt); glim_input(b, false, dt);
+        CHECK(glim.vy < -150 && !glim.ready);
+        for (int i = 0; i < 30; i++) glim_input(b, false, dt);
+        CHECK(glim.vy > 0);
+    }
+    double still = glim.y;
+    glim_input(start, true, dt);
+    CHECK(glim.y == still);
+    // Five drops make a light, which takes one bump. The next one ends the game.
+    start_glim();
+    glim.ready = false;
+    for (int i = 0; i < DEW; i++) {
+        glim.gate[0].x = GLIM_X; glim.gate[0].dew = true; glim.y = glim.gate[0].y; glim.vy = 0;
+        glim_input(none, false, 1/120.);
+    }
+    CHECK(glim.light && !glim.drops);
+    glim.y = glim.gate[0].y+glim.gate[0].gap/2+5;
+    glim_input(none, false, 1/120.);
+    CHECK(glim.state == PLAYING && !glim.light && glim.safe > 1);
+    glim.safe = 0; glim.score = 3; glim.hi = 2;
+    glim_input(none, false, 1/120.);
+    CHECK(play_state() == OVER && glim.record && glim.hi == 3);
+    for (int i = 0; i < 20; i++) glim_input(i%2 ? start : none, false, dt);
+    CHECK(play_state() == OVER);                           // not by hammering on
+    for (int i = 0; i < 60; i++) glim_input(none, false, dt);
+    glim_input(start, false, dt);
+    CHECK(play_state() == PLAYING);
+    // Every gate can be reached and passed.
+    int sum = 0;
+    for (int run = 0; run < 8; run++) {
+        start_glim();
+        glim.seed = 100u*(unsigned)run+1;
+        bool held = false;
+        for (int i = 0; i < 60*300 && glim.state == PLAYING && glim.score < 100; i++) {
+            bool b[PAD_COUNT] = { [PAD_LEFT] = held = !held && glim_robot() };
+            glim_input(b, false, dt);
+            for (int k = 0; k < GATES; k++) CHECK(gate_y(&glim.gate[k])-glim.gate[k].gap/2 > GLIM_TOP+20 && gate_y(&glim.gate[k])+glim.gate[k].gap/2 < MOSS_Y-20);
+        }
+        sum += glim.score;
+    }
+    printf("glim: %d gates on average\n", sum/8);
+    CHECK(sum >= 8*60);
+    glim.hi = 0;
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Flies Kettle through its buttons and by itself.
+static bool ket_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"ket_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, fire[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    const double dt = 1/60.;
+    app = KETTLE_GAME;
+    ket_title();
+    ket_input(none, false, dt); ket_input(start, false, dt);
+    CHECK(play_state() == PLAYING && ket.lid);
+    // Steam lifts it to the ceiling, without it sinks to the floor; neither hurts.
+    ket.next = 1e9;
+    for (int i = 0; i < 240; i++) ket_input(start, false, dt);
+    CHECK(ket.y == KET_TOP+KET_SIZE+4 && ket.state == PLAYING);
+    double still = ket.way;
+    ket_input(start, true, dt);
+    CHECK(ket.way == still);
+    for (int i = 0; i < 240; i++) ket_input(none, false, dt);
+    CHECK(ket.y == KET_FLOOR-KET_SIZE && ket.lid && ket.score > 50);
+    // Sugar fills the whistle, which clears the way. Without one the button does nothing.
+    ket_input(fire, false, dt); ket_input(none, false, dt);
+    CHECK(ket.blow <= 0 && !ket.whistles);
+    for (int i = 0; i < SUGAR; i++) { add_cube(KET_X, ket.y); ket_input(none, false, dt); }
+    CHECK(ket.whistles == 1 && !ket.sugar);
+    ket.thing[0] = (Thing){ .kind = COG, .x = 150, .y = ket.y, .r = 20 };
+    ket_input(fire, false, dt);
+    CHECK(!ket.whistles && ket.thing[0].drop > 0);
+    for (int i = 0; i < 180; i++) ket_input(none, false, dt);
+    CHECK(!ket.thing[0].kind && ket.lid && ket.state == PLAYING);
+    // The first bump takes the lid, which comes back later; the second one is the end.
+    ket.thing[0] = (Thing){ .kind = COG, .x = KET_X, .y = ket.y, .r = 20 };
+    ket_input(none, false, dt);
+    CHECK(!ket.lid && ket.safe > 1.5 && ket.state == PLAYING);
+    ket.thing[0].kind = NO_THING;
+    ket.way = (ket.lid_way+1)*10;
+    ket_input(none, false, dt);
+    CHECK(ket.lid);
+    ket.lid = false; ket.lid_way = 1e9; ket.safe = 0; ket.hi = 1;
+    ket.thing[0] = (Thing){ .kind = COG, .x = KET_X, .y = ket.y, .r = 20 };
+    ket_input(none, false, dt);
+    CHECK(play_state() == OVER && ket.record && ket.hi == ket.score);
+    for (int i = 0; i < 60; i++) ket_input(none, false, dt);
+    ket_input(start, false, dt);
+    CHECK(play_state() == PLAYING);
+    // There is always a way through.
+    int sum = 0;
+    for (int run = 0; run < 6; run++) {
+        bool b[PAD_COUNT];
+        start_ket();
+        ket.seed = 100u*(unsigned)run+1;
+        for (int i = 0; i < 60*200 && ket.state == PLAYING && ket.score < 1500; i++) {
+            ket_robot(b); ket_input(b, false, dt);
+            CHECK(ket.y >= KET_TOP && ket.y <= KET_FLOOR);
+        }
+        sum += ket.score;
+    }
+    printf("kettle: %d m on average\n", sum/6);
+    CHECK(sum >= 6*900);
+    demo_ket();
+    CHECK(ket.state == PLAYING && ket.score > 110);
+    ket_title();
+    ket.hi = 0;
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Lets the robot drive the laps everywhere, then checks the rules around it.
+static bool race_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"race_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    for (int track = 0; track < CIRCUITS; track++) {
+        race.choice = track;
+        start_race();
+        CHECK(road.pieces < MAX_PIECES && fabs(road.turn[0]) < 4);
+        for (int i = 0; i < road.pieces; i++)
+            CHECK(isfinite(road.bend[i]) && fabs(road.height[i]-road.height[(i+1)%road.pieces]) < 2.5 && road.pace[i] > 8);
+        double before = race.me.at, slowest = V_MAX;
+        int crashes = 0; bool down = false;
+        const bool none[PAD_COUNT] = { false }, gas[PAD_COUNT] = { [PAD_START] = true };
+        for (int i = 0; i < 120; i++) race_step(gas, RACE_DT);
+        CHECK(race.me.at == before && race.clock == 0);    // the lights hold everyone
+        while (race.time < START_LIGHTS) race_step(none, RACE_DT);
+        for (int i = 0; race.state == PLAYING && i < 120*600; i++) {
+            int dir; bool g, k;
+            robot(.93, &dir, &g, &k);
+            race_step((bool[PAD_COUNT]){ [PAD_LEFT] = dir < 0, [PAD_RIGHT] = dir > 0, [PAD_START] = g, [PAD_LAUNCH] = k }, RACE_DT);
+            CHECK(isfinite(race.me.v) && isfinite(race.me.x));
+            crashes += race.me.out > 0 && !down; down = race.me.out > 0;
+            if (race.clock > 20 && !down && race.ghost <= 0) slowest = fmin(slowest, race.me.v);
+        }
+        CHECK(race.state == OVER && race.laps == LAPS && race.place >= 1 && race.place <= RIVALS+1);
+        CHECK(race.best_lap[track] > 0 && slowest > 3);
+        double last = 0;
+        for (int i = 0; i < RIVALS; i++) last = i ? fmin(last, race.rival[i].at) : race.rival[i].at;
+        printf("%-10s laps %.1f %.1f  total %.1f  place %d  clean %d%d  crashes %d  last rival %.1f laps\n", circuits[track].name,
+               race.lap[0], race.lap[1], race.me.done, race.place, race.clean[0], race.clean[1], crashes, last/road.len);
+        CHECK(last > 1.4*road.len && crashes <= 1);
+        // Hands off in the tightest bend: the car goes straight on, off the road or into the wall.
+        int tight = 0;
+        for (int i = 0; i < road.pieces; i++) if (fabs(road.bend[i]) > fabs(road.bend[tight])) tight = i;
+        start_race();
+        race.time = START_LIGHTS;
+        for (int i = 0; i < RIVALS; i++) race.rival[i].at = -1e4;
+        race.me.at = tight*SEG_M-30; race.me.x = 0; race.me.v = 40;
+        for (int i = 0; i < 120*2; i++) race_step(none, RACE_DT);
+        CHECK(race.dirty);
+        // Far too fast, even full lock does not save it. At the right speed it does.
+        for (int fast = 0; fast < 2; fast++) {
+            start_race();
+            race.time = START_LIGHTS;
+            for (int i = 0; i < RIVALS; i++) race.rival[i].at = -1e4;
+            race.me.at = tight*SEG_M-30; race.me.v = corner_speed(road.bend[tight])*(fast ? 2 : .95);
+            for (int i = 0; i < 120*1.5; i++) {
+                int dir = fast ? road.bend[tight] > 0 ? -1 : 1 : race.me.x > .6 ? -1 : race.me.x < -.6;
+                if (fast && fabs(road.bend[piece(race.me.at)]) < .01) dir = 0;
+                race_step((bool[PAD_COUNT]){ [PAD_LEFT] = dir < 0, [PAD_RIGHT] = dir > 0 }, RACE_DT);
+            }
+            CHECK(race.dirty == (fast == 1));
+        }
+        // Nothing slows a rolling car much but the brake.
+        start_race();
+        race.time = START_LIGHTS;
+        for (int i = 0; i < RIVALS; i++) race.rival[i].at = -1e4;
+        race.me.v = 40; drive(0, false, false, 1); CHECK(race.me.v > 37);
+        race.me.v = 40; race.me.out = 0; drive(0, false, true, 1); CHECK(race.me.v < 5);
+        // Running into a slower car wrecks both, and the race goes on.
+        start_race();
+        race.time = START_LIGHTS;
+        race.me.v = 50; race.me.x = race.rival[6].x; race.me.at = race.rival[6].at-CAR_L-1;
+        for (int i = 0; i < 12; i++) race_step(none, RACE_DT);
+        CHECK(race.me.out > 0 && race.rival[6].out > 0 && race.bit[0].life > 0);
+        for (int i = 0; i < 120*3; i++) race_step(none, RACE_DT);
+        CHECK(race.me.out == 0 && race.rival[6].out <= 0 && race.ghost > 0);
+        for (int i = 0; i < 60; i++) race_step(gas, RACE_DT);
+        CHECK(race.ghost > 0 && race.me.v == 0);           // no throttle while it blinks
+        for (int i = 0; i < 120; i++) race_step(gas, RACE_DT);
+        CHECK(race.ghost == 0 && race.me.v > 3);
+        wreck(&race.rival[0], BLUE);                       // rivals pay the same penalty
+        for (int i = 0; i < 120*3; i++) race_step(none, RACE_DT);
+        CHECK(race.rival[0].out == 0 && race.rival[0].wait > 0 && race.rival[0].v == 0);
+        for (int i = 0; i < 120*2; i++) race_step(none, RACE_DT);
+        CHECK(race.rival[0].wait <= 0 && race.rival[0].v > 3);
+        // A sign flies off, a tree does not.
+        if (track != MONACO) for (int want = 0; want < 2; want++) {
+            int id = 60;
+            while (id < road.pieces && (want ? road.object[id][1] < PINE || road.object[id][1] > OAK :
+                   road.object[id][1] != BOARD && road.object[id][1] != SIGN_LEFT)) id++;
+            CHECK(id < road.pieces);
+            start_race();
+            unsigned seed; double w, h;
+            race.me.x = object_place(id, 1, &seed, &w, &h); race.me.v = 40;
+            hit_scenery(id);
+            CHECK(want ? race.me.out > 0 && road.object[id][1] : race.me.out == 0 && !road.object[id][1] && race.me.v < 40);
+        }
+        // Flat out without steering must leave the road, and stay near it.
+        start_race();
+        while (race.time < START_LIGHTS) race_step(none, RACE_DT);
+        for (int i = 0; i < 120*60; i++) race_step(gas, RACE_DT);
+        CHECK(race.dirty && race.laps < 2 && fabs(race.me.x) < 22);
+    }
+    // The menu switches games, and takes both flippers during a race.
+    const char *old = helper;
+    helper = "/nonexistent";
+    app = VOID_GAME;
+    game.state = ATTRACT;
+    open_settings();
+    CHECK(menu.items[0].act == DO_GAMES && !strcmp(menu.items[0].value, "VOID"));
+    act(&menu.items[0]);
+    CHECK(menu.screen == MENU_GAMES && menu.focus == VOID_GAME && menu.count == GAMES+1);
+    act(&menu.items[RACE_GAME]);
+    CHECK(app == RACE_GAME && !settings_open() && play_state() == ATTRACT);
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, right[PAD_COUNT] = { [PAD_RIGHT] = true };
+    const bool both[PAD_COUNT] = { [PAD_LEFT] = true, [PAD_RIGHT] = true };
+    race.choice = SPA;
+    race_input(right, false, .01); race_input(right, false, .01);
+    CHECK(race.choice == HOCKENHEIM);
+    race_input(none, false, .01);
+    race_input(start, false, .01);
+    CHECK(play_state() == PLAYING && road.circuit == HOCKENHEIM && player_state() == PLAYING);
+    settings_input(none, .01); settings_input(start, .01);
+    CHECK(!settings_open());                               // START is the throttle
+    for (int i = 0; i < 110; i++) settings_input(both, .01);
+    CHECK(settings_open() && settings_pause(.01));
+    act(&menu.items[2]);
+    CHECK(menu.screen == MENU_GAMES && menu.focus == RACE_GAME);
+    act(&menu.items[COMB_GAME]);                         // a running race asks first
+    CHECK(menu.screen == MENU_CONFIRM && app == RACE_GAME && menu.items[1].arg == COMB_GAME);
+    act(&menu.items[0]);
+    act(&(Item){ .act = DO_CLOSE });
+    CHECK(settings_pause(RESUME_TIME/2) && play_state() == PLAYING);
+    settings_pause(RESUME_TIME);
+    for (int i = 0; i < DESERTED*100+200; i++) race_input(none, false, .01);
+    CHECK(play_state() == ATTRACT);
+    act(&(Item){ .act = DO_RESET });
+    CHECK(!race.best_lap[SPA]);
+    act(&(Item){ .act = DO_GAME, .arg = VOID_GAME });
+    CHECK(app == VOID_GAME && play_state() == ATTRACT);
+    while (job.kind) { job_poll(); SDL_Delay(1); }
+    helper = old;
+    memset(&menu, 0, sizeof menu);
+    return true;
+#undef CHECK
 }
 
 // Drives the settings menu with the buttons, without a helper program.
@@ -1798,7 +2329,7 @@ static bool settings_test(void) {
 // stuck or the simulation produces nonsense.
 static int selftest(void) {
     const double strengths[] = { 0.55, 0.7, 0.85, 1.0, 0.6, 0.95, 0.75, 0.65 };
-    int failures = !rules_test() + !leak_test() + !settings_test();
+    int failures = !rules_test() + !leak_test() + !settings_test() + !race_test() + !comb_test() + !floe_test() + !abyss_test() + !glim_test() + !ket_test();
     for (int g = 0; g < 8; g++) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;
@@ -1828,7 +2359,14 @@ static int screenshot(const char *path) {
     static Uint32 px[W * H];
     start_game(); launch(0.55);
     for (int i = 0; i < 1420; i++) step(SUB_DT);
-    render(0); to_pixels(px);
+    if (app == RACE_GAME) demo_race();
+    if (app == COMB_GAME) demo_comb();
+    if (app == FLOE_GAME) demo_floe();
+    if (app == ABYSS_GAME) demo_abyss();
+    if (app == GLIM_GAME) demo_glim();
+    if (app == KETTLE_GAME) demo_ket();
+    if (fat()) render_fat(); else render(0);
+    to_pixels(px);
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(px, W, H, 32, W * 4, SDL_PIXELFORMAT_ARGB8888);
     if (!s || SDL_SaveBMP(s, path) != 0) { fprintf(stderr, "screenshot failed: %s\n", SDL_GetError()); return 1; }
     SDL_FreeSurface(s);
@@ -1899,8 +2437,15 @@ int main(int argc, char **argv) {
     int rotate = -1, scale = 1;    // rotate -1: turn the picture when the panel reports a landscape mode
     build_table();
 
+    int wanted = -1;               // the game asked for on the command line, else the one played last
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--selftest")) { persist_hi = false; return selftest(); }
+        if (!strcmp(argv[i], "--race")) wanted = app = RACE_GAME;
+        else if (!strcmp(argv[i], "--comb")) wanted = app = COMB_GAME;
+        else if (!strcmp(argv[i], "--floe")) wanted = app = FLOE_GAME;
+        else if (!strcmp(argv[i], "--abyss")) wanted = app = ABYSS_GAME;
+        else if (!strcmp(argv[i], "--glim")) wanted = app = GLIM_GAME;
+        else if (!strcmp(argv[i], "--kettle")) wanted = app = KETTLE_GAME;
+        else if (!strcmp(argv[i], "--selftest")) { persist_hi = false; return selftest(); }
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { persist_hi = false; return screenshot(argv[i + 1]); }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
         else if (!strcmp(argv[i], "--sound")) sound = true;
@@ -1909,7 +2454,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--settings") && i + 1 < argc) { helper = argv[++i]; has_menu = true; }
         else if (!strcmp(argv[i], "--rotate") && i + 1 < argc) rotate = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
-        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
     }
     if (scale < 1) scale = 1;
     bool sideways = rotate == 90 || rotate == 270;
@@ -1930,6 +2475,8 @@ int main(int argc, char **argv) {
     if (!ren && win) ren = SDL_CreateRenderer(win, -1, 0);
     SDL_Texture *tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H) : NULL;
     if (!tex) { fprintf(stderr, "video setup: %s\n", SDL_GetError()); return 1; }
+    SDL_Texture *small = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, RW, RH);
+    if (small) SDL_SetTextureScaleMode(small, SDL_ScaleModeNearest);
     if (fullscreen) SDL_ShowCursor(SDL_DISABLE);
 
     SDL_AudioSpec want = { 0 };
@@ -1948,6 +2495,15 @@ int main(int argc, char **argv) {
 
     signal(SIGPIPE, SIG_IGN);
     load_hi();
+    load_choice();
+    load_times();
+    load_comb();
+    load_floe();
+    load_abyss();
+    load_glim();
+    load_ket();
+    if (wanted >= 0) app = wanted;
+    take_shots();
     SDL_Joystick *joy = NULL;
     bool kb_left = false, kb_right = false, kb_launch = false, kb_start = false, pad_prev[8] = { false };
     bool launch_was_held = false, mute[PAD_COUNT] = { false };
@@ -2030,6 +2586,15 @@ int main(int argc, char **argv) {
             mute[i] = in_menu || (mute[i] && b[i]);
             if (mute[i]) b[i] = false;
         }
+        bool paused = settings_pause(dt);
+        if (app == RACE_GAME) race_input(b, in_menu || paused, dt);
+        else engine_hz = 0;
+        if (app == COMB_GAME) comb_input(b, in_menu || paused, dt);
+        if (app == FLOE_GAME) floe_input(b, in_menu || paused, dt);
+        if (app == ABYSS_GAME) aby_input(b, in_menu || paused, dt);
+        if (app == GLIM_GAME) glim_input(b, in_menu || paused, dt);
+        if (app == KETTLE_GAME) ket_input(b, in_menu || paused, dt);
+        for (int i = 0; fat() && i < PAD_COUNT; i++) b[i] = false;   // VOID rests meanwhile
         if (b[PAD_START] && !pad_prev[PAD_START]) press_start();
         memcpy(pad_prev, b, sizeof b);
 
@@ -2046,13 +2611,22 @@ int main(int argc, char **argv) {
         if (r && !flippers[1].pressed) lane_change(1);
         flippers[0].pressed = l; flippers[1].pressed = r;
 
-        if (!settings_pause(dt)) for (acc += dt; acc >= SUB_DT; acc -= SUB_DT) step(SUB_DT);
+        if (!paused && !fat()) for (acc += dt; acc >= SUB_DT; acc -= SUB_DT) step(SUB_DT);
 
         write_state();
-        if (settings_open()) draw_settings();
-        else { render(charge); draw_overlay(); }
-        to_pixels(px);
-        SDL_UpdateTexture(tex, NULL, px, W * 4);
+        // The other games are small pictures, which the graphics chip can enlarge by itself.
+        bool small_picture = small && fat() && !settings_open() && menu.resume <= 0;
+        if (small_picture) {
+            paint_fat(); small_overlay();
+            small_pixels(px);
+            SDL_UpdateTexture(small, NULL, px, RW * 4);
+        } else {
+            if (settings_open()) draw_settings();
+            else { if (fat()) render_fat(); else render(charge); draw_overlay(); }
+            to_pixels(px);
+            preview_pixels(px);
+            SDL_UpdateTexture(tex, NULL, px, W * 4);
+        }
 
         SDL_GetRendererOutputSize(ren, &ow, &oh);
         angle = rotate >= 0 ? rotate : fullscreen && ow > oh ? 90 : 0;
@@ -2062,7 +2636,7 @@ int main(int argc, char **argv) {
         SDL_Rect dst = { (ow - dw) / 2, (oh - dh) / 2, dw, dh };
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
-        SDL_RenderCopyEx(ren, tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
+        SDL_RenderCopyEx(ren, small_picture ? small : tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
         SDL_RenderPresent(ren);
     }
 

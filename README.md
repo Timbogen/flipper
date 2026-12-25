@@ -26,6 +26,46 @@ python3 -m http.server 8123 --directory site
 After changing the game, cabinet or screenshots, rebuild its files with
 `python3 site/tools/build.py` (requirements are listed in the script).
 
+## More games
+
+<img src="docs/grand-prix.png" width="240" alt="Grand Prix, Spa-Francorchamps">
+
+GRAND PRIX is a colour racing game in the style of the late eighties, in
+[game/racer.h](game/racer.h). Drive two laps of Spa-Francorchamps, Hockenheim,
+Monaco or Monza against seven rivals. There are no pit stops. The flippers steer,
+**Start** is the throttle and the red **Launch** button brakes. The car
+helps a little in bends, but it never brakes by itself: too fast into a corner
+and it runs off the road. Signs fly
+away when hit; trees, barriers and other cars wreck the car. It is
+put back on the road, blinks for two seconds and can then drive on. The arrows turn red when you are too fast for the next corner. Laps without leaving the road
+count as clean. Best times are kept for each circuit.
+
+COMB, in [game/comb.h](game/comb.h), is about honey. A bee brings pollen in groups of three
+hexagonal cells, which tumble down the honeycomb. Four or more of a colour that touch turn into
+honey. The flippers move the group, **Start** turns it and **Launch** drops it.
+
+FLOE, in [game/floe.h](game/floe.h), is a rescue flight over the polar sea. The ice is melting:
+lift foxes, seals and puffins off their floes with a rope and bring them to the lighthouse, past
+lightning, gulls and waterspouts. The flippers fly the airship, holding **Start** rises and
+holding **Launch** lets the rope down.
+
+ABYSS, in [game/abyss.h](game/abyss.h), is a deep-sea shooter. Shoals of jellyfish, rays and
+anglerfish swim in, gather in patterns and dive at your submarine. The flippers move,
+**Launch** fires torpedoes and **Start** sends a sonar that clears the water of shots and hits
+everyone who is diving. An anglerfish can lure a submarine away; hit it to get the submarine
+back as a companion. A migration passes through every fourth depth for bonus points.
+
+GLIM, in [game/glim.h](game/glim.h), needs one button. Every press beats the wings of a
+firefly on its way between thorny vines and giant mushrooms. Five drops of dew make a light
+that saves it from one bump.
+
+KETTLE, in [game/kettle.h](game/kettle.h), is a copper kettle that flies through a clockwork
+factory on its own steam. Hold **Start** to rise. Sugar cubes fill the whistle, and **Launch**
+blows it to clear the way of cogs, pistons and teaspoons.
+
+*Games* in the settings menu shows a picture of each game to choose from. On the
+desktop, start them with `./game/flipper --race`, `--comb`, `--floe`, `--abyss`, `--glim` or `--kettle`.
+
 ## Play on desktop
 
 Install SDL2, pkg-config, make and a C11 compiler. From the repository root run

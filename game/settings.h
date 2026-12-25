@@ -112,10 +112,11 @@ static int job_poll(void) {
 // ---------------------------------------------------------------------------
 // Menu state
 // ---------------------------------------------------------------------------
-enum { MENU_CLOSED, MENU_MAIN, MENU_NETWORKS, MENU_KEYS, MENU_CONNECTING, MENU_RESULT, MENU_CONFIRM, MENU_OFF };
+enum { MENU_CLOSED, MENU_MAIN, MENU_NETWORKS, MENU_KEYS, MENU_CONNECTING, MENU_RESULT, MENU_CONFIRM, MENU_OFF, MENU_GAMES };
 enum { DO_NONE, DO_CLOSE, DO_WIFI, DO_UPDATES, DO_SCAN, DO_MAIN, DO_NETWORK, DO_KEY, DO_SHIFT, DO_SYMBOLS,
-       DO_DELETE, DO_NETWORKS, DO_CONNECT, DO_KEYS, DO_UPDATE, DO_ASK, DO_LEAVE, DO_RESET, DO_OFF };
+       DO_DELETE, DO_NETWORKS, DO_CONNECT, DO_KEYS, DO_UPDATE, DO_ASK, DO_GAMES, DO_PICK, DO_GAME, DO_LEAVE, DO_RESET, DO_OFF };
 #define MAX_NETS 9
+#define GAMES_Y 250
 #define RESUME_TIME 1.8        // countdown before a paused ball moves again
 #define MENU_TIMEOUT 180       // back to the title after this many idle seconds
 typedef struct { int x, y, w, h, act, arg, bars; bool busy; char label[40], value[40]; } Item;
@@ -128,7 +129,8 @@ static struct {
     int ask;                                // the action MENU_CONFIRM is about
     char update[16];
     char pass[64], ssid[33], ip[40], version[32], result[48], detail[48];
-    double idle, refresh, hold, clock, resume;
+    int pick;                               // the game chosen on MENU_GAMES
+    double idle, refresh, hold, clock, resume, both;
     bool was[PAD_COUNT];
 } menu;
 
@@ -175,17 +177,21 @@ static const char *update_text(void) {
     return "";
 }
 
+static const char *reset_text(void) { return app == RACE_GAME ? "Reset lap times" : "Reset high score"; }
+
 // The items of the current screen, in the order the flippers step through.
 static void layout(void) {
     menu.count = 0;
     if (menu.screen == MENU_MAIN) {
-        bool playing = game.state == PLAYING;
+        bool playing = play_state() == PLAYING;
         int row = 0;
         if (playing) {
             add_row(row++, DO_CLOSE, 0, "Continue the game");
             add_row(row++, DO_ASK, DO_LEAVE, "Leave the game");
         }
-        Item *it = add_row(row++, DO_WIFI, 0, "Wi-Fi");
+        Item *it = add_row(row++, DO_GAMES, 0, "Games");
+        snprintf(it->value, sizeof it->value, "%s", games[app].name);
+        it = add_row(row++, DO_WIFI, 0, "Wi-Fi");
         snprintf(it->value, sizeof it->value, "%s", menu.stale ? "" : menu.ssid[0] ? menu.ssid : "Not connected");
         it->busy = menu.stale;
         it = add_row(row++, DO_UPDATES, 0, "Automatic updates");
@@ -194,13 +200,19 @@ static void layout(void) {
         it = add_row(row++, DO_UPDATE, 0, "Update now");
         snprintf(it->value, sizeof it->value, "%s", update_text());
         it->busy = menu.look || !strcmp(menu.update, "checking") || !strcmp(menu.update, "downloading") || !strcmp(menu.update, "installing");
-        it = add_row(row++, DO_ASK, DO_RESET, "Reset high score");
-        snprintf(it->value, sizeof it->value, "%d", game.hi);
+        it = add_row(row++, DO_ASK, DO_RESET, reset_text());
+        if (app != RACE_GAME) snprintf(it->value, sizeof it->value, "%d", *bests[app]);
         add_row(row++, DO_ASK, DO_OFF, "Switch off");
         if (!playing) add_row(row, DO_CLOSE, 0, "Back");
     } else if (menu.screen == MENU_CONFIRM) {
         add_row(4, DO_MAIN, 0, "Cancel");
-        add_row(5, menu.ask, 0, menu.ask == DO_LEAVE ? "Leave the game" : menu.ask == DO_RESET ? "Reset high score" : "Switch off");
+        add_row(5, menu.ask, menu.pick, menu.ask == DO_GAME ? "Change the game" : menu.ask == DO_LEAVE ? "Leave the game" :
+                menu.ask == DO_RESET ? reset_text() : "Switch off");
+    } else if (menu.screen == MENU_GAMES) {
+        int cols = GAMES > 6 ? 4 : GAMES > 4 ? 3 : 2, gap = cols > 3 ? 14 : 56, step = SHOT_W+gap;
+        for (int i = 0; i < GAMES; i++)                // a shorter last row stays in the middle
+            add_item((W-SDL_min(cols, GAMES-i/cols*cols)*step+gap)/2+i%cols*step, GAMES_Y+i/cols*(SHOT_H+74), SHOT_W, SHOT_H+44, DO_PICK, i, games[i].name);
+        add_item(40, 1290, W-80, 84, DO_MAIN, 0, "Back");
     } else if (menu.screen == MENU_NETWORKS) {
         for (int i = 0; i < menu.nets; i++) {
             Item *it = add_row(i, DO_NETWORK, i, menu.net[i].ssid);
@@ -259,7 +271,7 @@ static void act(const Item *it) {
     switch (it->act) {
     case DO_CLOSE:
         menu.screen = MENU_CLOSED;
-        menu.resume = game.state == PLAYING && !in_lane() ? RESUME_TIME : 0;
+        menu.resume = play_state() == PLAYING && (fat() || !in_lane()) ? RESUME_TIME : 0;
         memset(menu.pass, 0, sizeof menu.pass); break;
     case DO_MAIN: menu.refresh = 9; show(MENU_MAIN, 0); break;
     case DO_WIFI: case DO_SCAN: scan(); break;
@@ -270,8 +282,29 @@ static void act(const Item *it) {
         break;
     case DO_UPDATE: menu.look = true; layout(); break;      // starts as soon as the helper is free
     case DO_ASK: menu.ask = it->arg; show(MENU_CONFIRM, 0); break;
-    case DO_LEAVE: end_game(ATTRACT); menu.screen = MENU_CLOSED; break;
-    case DO_RESET: game.hi = 0; save_hi(); show(MENU_MAIN, 0); break;
+    case DO_GAMES: show(MENU_GAMES, app); break;
+    case DO_PICK:
+        // Changing ends a running game, so that asks first.
+        menu.pick = it->arg;
+        if (menu.pick == app) act(&(Item){ .act = DO_CLOSE });
+        else if (play_state() == PLAYING) { menu.ask = DO_GAME; show(MENU_CONFIRM, 0); }
+        else act(&(Item){ .act = DO_GAME, .arg = menu.pick });
+        break;
+    case DO_GAME: choose_game(it->arg); menu.screen = MENU_CLOSED; break;
+    case DO_LEAVE:
+        to_title();
+        menu.screen = MENU_CLOSED; break;
+    case DO_RESET:
+        if (app == COMB_GAME) { comb.hi = 0; save_comb(); }
+        else if (app == FLOE_GAME) { floe.hi = 0; save_floe(); }
+        else if (app == ABYSS_GAME) { aby.hi = 0; save_abyss(); }
+        else if (app == GLIM_GAME) { glim.hi = 0; save_glim(); }
+        else if (app == KETTLE_GAME) { ket.hi = 0; save_ket(); }
+        else if (app == RACE_GAME) {
+            memset(race.best_lap, 0, sizeof race.best_lap); memset(race.best_race, 0, sizeof race.best_race);
+            save_times();
+        } else { game.hi = 0; save_hi(); }
+        show(MENU_MAIN, 0); break;
     case DO_OFF: menu.off = true; show(MENU_OFF, 0); break;
     case DO_NETWORK:
         menu.chosen = menu.net[it->arg];
@@ -367,8 +400,11 @@ static void settings_input(const bool *b, double dt) {
     }
     if (!settings_open()) {
         // LAUNCH shoots the ball during a game. Right after one it may still be meant for it.
-        bool playing = game.state == PLAYING;
-        if (playing ? hit[PAD_START] : hit[PAD_LAUNCH] && (game.state == ATTRACT || game.time > 1)) open_settings();
+        bool playing = play_state() == PLAYING;
+        // The other games need START and LAUNCH themselves, so there it takes both flippers.
+        menu.both = fat() && playing && b[PAD_LEFT] && b[PAD_RIGHT] ? menu.both+dt : 0;
+        if (fat() && playing ? menu.both > 1 : playing ? hit[PAD_START] :
+            hit[PAD_LAUNCH] && (play_state() == ATTRACT || state_time() > (fat() ? 3 : 1))) open_settings();
         return;
     }
     int dir = b[PAD_RIGHT] - b[PAD_LEFT];
@@ -378,7 +414,7 @@ static void settings_input(const bool *b, double dt) {
     else if (hit[PAD_LAUNCH]) {
         if (menu.screen == MENU_KEYS) next_row();
         else if (menu.screen == MENU_MAIN) act(&(Item){ .act = DO_CLOSE });
-        else if (menu.screen == MENU_NETWORKS || menu.screen == MENU_CONFIRM) act(&(Item){ .act = DO_MAIN });
+        else if (menu.screen == MENU_NETWORKS || menu.screen == MENU_CONFIRM || menu.screen == MENU_GAMES) act(&(Item){ .act = DO_MAIN });
         else if (menu.screen == MENU_RESULT) act(&menu.items[menu.count-1]);
     }
 }
@@ -386,7 +422,7 @@ static void settings_input(const bool *b, double dt) {
 static void settings_tap(double x, double y) {
     menu.idle = 0;
     if (!settings_open()) {
-        if ((x > W-120 && y < HEADER) || (y > HINT_Y-40 && game.state == ATTRACT)) open_settings();
+        if ((x > W-120 && y < HEADER) || (y > HINT_Y-40 && play_state() == ATTRACT)) open_settings();
         return;
     }
     for (int i = 0; i < menu.count; i++) {
@@ -400,7 +436,7 @@ static void settings_tap(double x, double y) {
 
 // True while the game must stand still: menu open, or counting down after it.
 static bool settings_pause(double dt) {
-    if (game.state != PLAYING) return false;
+    if (play_state() != PLAYING) return false;
     if (settings_open()) return true;
     if (menu.resume <= 0) return false;
     menu.resume -= dt;
@@ -433,7 +469,7 @@ static void settings_step(double dt) {
     } else if (menu.scanning && !job.kind) job_start(JOB_SCAN, "scan", NULL, NULL);
     else if (menu.screen == MENU_MAIN && menu.refresh > 3) refresh_status();
     layout();
-    if (menu.idle > MENU_TIMEOUT && game.state != PLAYING) act(&(Item){ .act = DO_CLOSE });
+    if (menu.idle > MENU_TIMEOUT && play_state() != PLAYING) act(&(Item){ .act = DO_CLOSE });
 }
 
 // Eight squares in a ring, a bright tail of three running clockwise. x and y are
@@ -449,6 +485,14 @@ static void draw_spinner(int x, int y, int sc, int c) {
 }
 
 static void draw_item(const Item *it, bool focus) {
+    if (it->act == DO_PICK) {
+        // A frame for the picture, which preview_pixels() adds in its own colours.
+        int edge = focus ? 10 : 2;
+        fill(it->x-edge, it->y-edge, it->x+it->w+edge, it->y+it->h+edge, 1);
+        if (!focus) fill(it->x, it->y, it->x+it->w, it->y+it->h, 0);
+        type_c(it->label, it->x+it->w/2, it->y+SHOT_H+14, 2, !focus);
+        return;
+    }
     int c = focus ? 0 : 1, ty = it->y+(it->h-7*4)/2;
     fill(it->x, it->y, it->x+it->w, it->y+it->h, 1);
     if (!focus) fill(it->x+3, it->y+3, it->x+it->w-3, it->y+it->h-3, 0);
@@ -480,10 +524,15 @@ static void draw_settings(void) {
     memset(buf, 0, sizeof buf);
     panel_space();
     bool keys = menu.screen == MENU_KEYS;
-    bool wifi = menu.screen != MENU_MAIN && menu.screen != MENU_CONFIRM && menu.screen != MENU_OFF;
-    type_c(wifi ? "Wi-Fi" : "Settings", W/2, 110, 9, 1);
+    bool pick = menu.screen == MENU_GAMES;
+    bool wifi = !pick && menu.screen != MENU_MAIN && menu.screen != MENU_CONFIRM && menu.screen != MENU_OFF;
+    type_c(pick ? "Games" : wifi ? "Wi-Fi" : "Settings", W/2, 110, 9, 1);
     fill(40, 210, W-40, 213, 1);
-    if (menu.screen == MENU_NETWORKS) {
+    if (pick) {
+        int which = menu.focus < GAMES ? menu.items[menu.focus].arg : app;
+        type_c(games[which].about, W/2, 1082, 4, 1);
+        for (int i = 0; i < 3; i++) type_c(games[which].how[i], W/2, 1146+i*42, 3, 1);
+    } else if (menu.screen == MENU_NETWORKS) {
         const char *s = menu.scanning ? "Searching for networks" : menu.nets ? "Choose your network" : "No networks found";
         type_c(s, W/2, 245, 3, 1);
         if (menu.scanning) draw_spinner(W/2, 560, 32, 1);
@@ -506,8 +555,9 @@ static void draw_settings(void) {
         type_c("This can take half a minute", W/2, 760, 3, 1);
     } else if (menu.screen == MENU_CONFIRM) {
         type_c("Are you sure?", W/2, 420, 6, 1);
-        type_c(menu.ask == DO_LEAVE ? "This ends the running game" : menu.ask == DO_RESET ? "The high score goes back to 0" :
-               game.state == PLAYING ? "This also ends the running game" : "Unplug and replug it to start again", W/2, 510, 3, 1);
+        type_c(menu.ask == DO_LEAVE || menu.ask == DO_GAME ? "This ends the running game" :
+               menu.ask == DO_RESET ? (app == RACE_GAME ? "This deletes the times of all circuits" : "The high score goes back to 0") :
+               play_state() == PLAYING ? "This also ends the running game" : "Unplug and replug it to start again", W/2, 510, 3, 1);
     } else if (menu.screen == MENU_OFF) {
         type_c("Switching off", W/2, 420, 6, 1);
         type_c("Once the screen is dark, wait", W/2, 520, 3, 1);
@@ -528,16 +578,24 @@ static void draw_settings(void) {
         type_c(keys ? "LAUNCH jumps to the next row" : "LAUNCH goes back", W/2, 1440, 3, 1);
     }
 }
+// Lays the pictures of the games over the finished menu.
+static void preview_pixels(Uint32 *px) {
+    if (menu.screen != MENU_GAMES) return;
+    for (int i = 0; i < menu.count; i++) {
+        const Item *it = &menu.items[i];
+        for (int y = 0; it->act == DO_PICK && y < SHOT_H; y++) memcpy(&px[(it->y+y)*W+it->x], shots[it->arg][y], sizeof shots[0][0]);
+    }
+}
 // Square pixels like the lettering; x and y are the top right corner.
+static const char *const gear_art[11] = {
+    "....###....", ".##.###.##.", ".#########.", "..#######..", "####...####", "####...####",
+    "####...####", "..#######..", ".#########.", ".##.###.##.", "....###....",
+};
 static void draw_gear(int x, int y, int sc) {
-    static const char *const rows[11] = {
-        "....###....", ".##.###.##.", ".#########.", "..#######..", "####...####", "####...####",
-        "####...####", "..#######..", ".#########.", ".##.###.##.", "....###....",
-    };
     x -= 11*sc;
     fill(x-sc, y-sc, x+12*sc, y+12*sc, 0);
     for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++)
-        if (rows[j][i] == '#') fill(x+i*sc, y+j*sc, x+(i+1)*sc, y+(j+1)*sc, 1);
+        if (gear_art[j][i] == '#') fill(x+i*sc, y+j*sc, x+(i+1)*sc, y+(j+1)*sc, 1);
 }
 // Darkens the table to a quarter by keeping one pixel of four. The balls stay
 // bright, so that the player sees where the game goes on.
@@ -553,11 +611,21 @@ static void dim_table(void) {
     }
     panel_space();
 }
+// A game in fat pixels without a countdown needs only these two, in its own fat pixels.
+static void small_overlay(void) {
+    if (!helper) return;
+    static const char *const hint = "LAUNCH FOR SETTINGS";
+    bool title = play_state() == ATTRACT;
+    int x = title ? RW-26 : RW-18, y = title ? 3 : 24;
+    box(x-1, y-1, x+12, y+12, BLACK);
+    for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++) if (gear_art[j][i] == '#') box(x+i, y+j, x+i+1, y+j+1, WHITE);
+    if (title) rtext_c(hint, RW/2, 499, 1, WHITE);
+}
 // Drawn over the game and the title screen.
 static void draw_overlay(void) {
     if (!helper) return;
-    if (game.state == PLAYING) draw_gear(W-22, 73, 3); else draw_gear(W-44, 44, 4);
-    if (game.state == PLAYING && menu.resume > 0) {
+    if (play_state() == PLAYING || (fat() && play_state() == OVER)) draw_gear(W-22, 73, 3); else draw_gear(W-44, 44, 4);
+    if (play_state() == PLAYING && menu.resume > 0) {
         char s[2] = { (char)('0'+(int)ceil(clampd(menu.resume/RESUME_TIME, .01, 1)*3)), 0 };
         dim_table();
         int y = 760;                           // or lower, if it would cover a ball
@@ -568,7 +636,7 @@ static void draw_overlay(void) {
         disc(W/2, y, 90, 1); disc(W/2, y, 84, 0);
         text_c(s, y-35, 14, W/2.0);
     }
-    if (game.state == ATTRACT) text_c("LAUNCH FOR SETTINGS", HINT_Y, 4, W/2.0);
+    if (play_state() == ATTRACT) text_c("LAUNCH FOR SETTINGS", HINT_Y, 4, W/2.0);
 }
 
 // ---------------------------------------------------------------------------

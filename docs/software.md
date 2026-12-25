@@ -37,10 +37,13 @@ two plugs of a button sit side by side in one row across the header.
 Press **Launch** on the title screen or **Start** during a game, or tap the gear
 in the top right corner. A running game pauses and continues after a short
 countdown. The flippers move, **Start** selects and
-**Launch** goes back, or down one row on the keyboard. *Wi-Fi* lists the networks
+**Launch** goes back, or down one row on the keyboard. *Games* shows a picture of
+VOID, Grand Prix, Comb, Floe, Abyss, Glim and Kettle to choose from; the flipper remembers the choice.
+All but VOID need Start and Launch themselves, so hold both flippers for a second there to
+open the menu during a game. *Wi-Fi* lists the networks
 nearby and asks for the password. It is saved on the card only once it has
 worked. *Automatic updates* turns updates on or off and *Update now* looks for a
-new version right away. *Reset high score*, *Leave the game* and *Switch off* ask
+new version right away. *Reset high score* (or *Reset lap times*), *Leave the game* and *Switch off* ask
 first. Once the screen is dark after switching off, wait 10 seconds before you
 unplug the flipper; plug it back in to start it. The menu closes by itself
 after 3 minutes, except while a game is paused.
@@ -84,7 +87,7 @@ keys into `os/keys` and build the image with `os/build.sh`.
   Slot state: `rauc status`.
 - Layout: partition 1 boot (FAT, firmware, U-Boot, `settings.txt`,
   `uboot.env`), 2 and 3 system slots A and B (ext4, read-only), 4 data (ext4:
-  high score, SSH host keys, downloads).
+  high score, lap times, SSH host keys, downloads).
 - Updates replace only the system slots. A new U-Boot, `config.txt` or start logo
   (`board/flipper/logo.c`) reaches an existing flipper by copying the file to
   `/boot` (keep the old one next to it, there is no automatic fallback) or by
