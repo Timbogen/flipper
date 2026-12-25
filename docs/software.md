@@ -38,7 +38,7 @@ Press **Launch** on the title screen or **Start** during a game, or tap the thre
 bars in the top right corner. A running game pauses and continues after a short
 countdown. The flippers move, **Start** selects and
 **Launch** goes back, or down one row on the keyboard. The menu opens with a picture of
-VOID, Grand Prix, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie and Plop to choose from; the flipper remembers the choice.
+VOID, Grand Prix, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie, Plop and Umzug to choose from; the flipper remembers the choice.
 All but VOID and Plop need Start and Launch themselves, so hold both flippers for a second there to
 open the menu during a game. *Settings* below the games leads to the rest: *Wi-Fi* lists the networks
 nearby and asks for the password. It is saved on the card only once it has

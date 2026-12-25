@@ -1,5 +1,5 @@
 // The games on the flipper: which one is chosen, and what the menu shows of each.
-enum { VOID_GAME, RACE_GAME, COMB_GAME, FLOE_GAME, ABYSS_GAME, GLIM_GAME, KETTLE_GAME, TUMP_GAME, MAGPIE_GAME, PLOP_GAME, GAMES };
+enum { VOID_GAME, RACE_GAME, COMB_GAME, FLOE_GAME, ABYSS_GAME, GLIM_GAME, KETTLE_GAME, TUMP_GAME, MAGPIE_GAME, PLOP_GAME, UMZUG_GAME, GAMES };
 static const struct { const char *file, *name, *about, *how[3]; } games[GAMES] = {
     { "void", "VOID", "Deep space pinball", { "Flippers flip", "START starts", "Hold LAUNCH to shoot the ball" } },
     { "race", "Grand Prix", "Two laps against seven rivals", { "Flippers steer", "START is the throttle", "LAUNCH is the brake" } },
@@ -11,12 +11,13 @@ static const struct { const char *file, *name, *about, *how[3]; } games[GAMES] =
     { "tump", "Tump", "Three stars for the moon", { "Flippers walk", "LAUNCH digs down or sideways", "START digs and builds up" } },
     { "magpie", "Magpie", "Das Quiz auf Deutsch", { "Four buttons are four answers", "Flippers guess a number", "Alone or against each other" } },
     { "plop", "Plop", "Sumo frogs, for one or two", { "One flipper button each", "Hold to aim, let go to hop", "START opens the menu" } },
+    { "umzug", "Umzug", "Pack den Wagen voll", { "Flippers move the furniture", "START turns, LAUNCH drops", "The piano crushes boxes" } },
 };
 static int app;                  // the chosen one
 static bool fat(void) { return app != VOID_GAME; }     // drawn small and enlarged
-static int *const states[GAMES] = { &game.state, &race.state, &comb.state, &floe.state, &aby.state, &glim.state, &ket.state, &tump.state, &mag.state, &plop.state };
-static const double *const times[GAMES] = { &game.time, &race.time, &comb.time, &floe.time, &aby.time, &glim.time, &ket.time, &tump.time, &mag.time, &plop.time };
-static int *const bests[GAMES] = { &game.hi, NULL, &comb.hi, &floe.hi, &aby.hi, &glim.hi, &ket.hi, &tump.hi, &mag.hi, &plop.hi };     // the race keeps lap times
+static int *const states[GAMES] = { &game.state, &race.state, &comb.state, &floe.state, &aby.state, &glim.state, &ket.state, &tump.state, &mag.state, &plop.state, &van.state };
+static const double *const times[GAMES] = { &game.time, &race.time, &comb.time, &floe.time, &aby.time, &glim.time, &ket.time, &tump.time, &mag.time, &plop.time, &van.time };
+static int *const bests[GAMES] = { &game.hi, NULL, &comb.hi, &floe.hi, &aby.hi, &glim.hi, &ket.hi, &tump.hi, &mag.hi, &plop.hi, &van.hi };     // the race keeps lap times
 static int play_state(void) { return *states[app]; }
 static double state_time(void) { return *times[app]; }
 
@@ -39,6 +40,7 @@ static void to_title(void) {
     tump_title();
     mag_title();
     plop_title();
+    van_title();
 }
 static void choose_game(int which) {
     to_title();
@@ -49,7 +51,7 @@ static void choose_game(int which) {
 
 static void paint_fat(void) {
     if (app == COMB_GAME) paint_comb(); else if (app == FLOE_GAME) paint_floe(); else if (app == ABYSS_GAME) paint_abyss();
-    else if (app == GLIM_GAME) paint_glim(); else if (app == KETTLE_GAME) paint_ket(); else if (app == TUMP_GAME) paint_tump(); else if (app == MAGPIE_GAME) paint_mag(); else if (app == PLOP_GAME) paint_plop(); else paint_race();
+    else if (app == GLIM_GAME) paint_glim(); else if (app == KETTLE_GAME) paint_ket(); else if (app == TUMP_GAME) paint_tump(); else if (app == MAGPIE_GAME) paint_mag(); else if (app == PLOP_GAME) paint_plop(); else if (app == UMZUG_GAME) paint_van(); else paint_race();
 }
 // The small picture as it is, for a graphics chip that enlarges it.
 static void small_pixels(Uint32 *px) {
@@ -66,14 +68,17 @@ static void render_fat(void) {
     }
 }
 
-// Pictures for the menu, taken of the real games once at the start.
-enum { SHOT_W = 128, SHOT_H = 274 };
+// Pictures for the menu, taken of the real games once at the start: a part of the screen in
+// its full width, from the line given here downwards.
+enum { SHOT_W = 150, SHOT_H = 196, SHOT_PART = SHOT_H*W/SHOT_W };
+static const short shot_top[GAMES] = { [VOID_GAME] = 110, [RACE_GAME] = 330, [COMB_GAME] = 560, [FLOE_GAME] = 500, [ABYSS_GAME] = 110, [GLIM_GAME] = 130,
+                                       [KETTLE_GAME] = 380, [TUMP_GAME] = 110, [MAGPIE_GAME] = 110, [PLOP_GAME] = 300, [UMZUG_GAME] = 480 };
 static Uint32 shots[GAMES][SHOT_H][SHOT_W];
 static void take_shot(int which) {
     for (int y = 0; y < SHOT_H; y++) for (int x = 0; x < SHOT_W; x++) {
         // The average of every panel pixel that falls into this one.
         unsigned sum[3] = { 0 }, n = 0;
-        for (int v = y*H/SHOT_H; v < (y+1)*H/SHOT_H; v++) for (int u = x*W/SHOT_W; u < (x+1)*W/SHOT_W; u++, n++) {
+        for (int v = shot_top[which]+y*SHOT_PART/SHOT_H; v < shot_top[which]+(y+1)*SHOT_PART/SHOT_H; v++) for (int u = x*W/SHOT_W; u < (x+1)*W/SHOT_W; u++, n++) {
             Uint32 c = palette[buf[v*W+u]];
             sum[0] += c>>16 & 255; sum[1] += c>>8 & 255; sum[2] += c & 255;
         }
@@ -91,10 +96,10 @@ static void demo_race(void) {
 }
 static void demo_comb(void) {
     start_comb();
-    comb.seed = 5; comb.count = 0;
+    comb.seed = 5; comb.count = 0; comb.next = draw_trio(); next_trio();
     memset(comb.cell, 0, sizeof comb.cell);
     int filled = 0;
-    for (int i = 0; i < 300 && comb.state == PLAYING && filled < 52; i++) {
+    for (int i = 0; i < 300 && comb.state == PLAYING && filled < 44; i++) {
         // Careless at first, so that the comb fills up.
         if (i%3 == 0) comb_robot(); else { comb.now.c = 1+(i*4)%7; comb.now.turn = i%6; }
         comb_settle();
@@ -180,10 +185,25 @@ static void demo_plop(void) {
         plop_input(b, false, 1/60.);
     }
 }
+static void demo_van(void) {
+    start_van();
+    van.seed = 12; van.left = 0; van.next = van_draw(); van_next();
+    for (int i = 0; i < 60 && van.state == PLAYING; i++) {
+        van_robot();
+        if (i%4 == 3) van.now.x = SDL_max(0, van.now.x-1);              // careless, so that something piles up
+        if (!van_fits(&van.now)) van_robot();
+        van_settle();
+        int tall = 0;
+        for (int y = 0; y < VAN_H; y++) for (int x = 0; x < VAN_W; x++) tall += van.cell[y][x].kind != NO_LOAD;
+        if (tall > 44 && i > 14) break;
+    }
+    van_robot(); van.now.y = 3; van.msg_t = van.cheer = van.thud = 0;
+    for (size_t i = 0; i < SDL_arraysize(van.bit); i++) van.bit[i].life = 0;
+}
 // Call it before anyone plays: it uses the games' own state and then cleans up.
 static void take_shots(void) {
     bool keep = persist_hi;
-    int hi = game.hi, best = comb.hi, most = floe.hi, top = aby.hi, bright = glim.hi, hot = ket.hi, high = tump.hi, wise = mag.hi, dry = plop.hi, choice = race.choice, chosen = app;
+    int hi = game.hi, best = comb.hi, most = floe.hi, top = aby.hi, bright = glim.hi, hot = ket.hi, high = tump.hi, wise = mag.hi, dry = plop.hi, packed = van.hi, choice = race.choice, chosen = app;
     persist_hi = false;
     start_game(); launch(.55);
     for (int i = 0; i < 1420; i++) step(SUB_DT);
@@ -207,8 +227,10 @@ static void take_shots(void) {
     app = PLOP_GAME;
     demo_plop(); render_fat(); take_shot(PLOP_GAME);
     plop.players = 1;
+    app = UMZUG_GAME;
+    demo_van(); render_fat(); take_shot(UMZUG_GAME);
     to_title();
-    game.hi = hi; comb.hi = best; floe.hi = most; aby.hi = top; glim.hi = bright; ket.hi = hot; tump.hi = high; mag.hi = wise; plop.hi = dry; race.choice = choice; app = chosen;
+    game.hi = hi; comb.hi = best; floe.hi = most; aby.hi = top; glim.hi = bright; ket.hi = hot; tump.hi = high; mag.hi = wise; plop.hi = dry; van.hi = packed; race.choice = choice; app = chosen;
     memset(voices, 0, sizeof voices);                  // nobody should hear it
     persist_hi = keep;
 }

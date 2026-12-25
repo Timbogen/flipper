@@ -78,8 +78,11 @@ PLOP, in [game/plop.h](game/plop.h), puts two sumo frogs on a shrinking lily pad
 has one flipper button: hold it to stop the aim and charge, let go to hop, and push the other
 frog into the water. Alone, beat five rivals in a row.
 
+UMZUG, in [game/umzug.h](game/umzug.h), loads a removal van. Move and turn the furniture as it
+comes down; rows without gaps are carried out. The piano crushes any boxes below it.
+
 The menu shows a picture of each game to choose from, and has a button for the settings. On the
-desktop, start them with `./game/flipper --race`, `--comb`, `--floe`, `--abyss`, `--glim`, `--kettle`, `--tump`, `--magpie` or `--plop`.
+desktop, start them with `./game/flipper --race`, `--comb`, `--floe`, `--abyss`, `--glim`, `--kettle`, `--tump`, `--magpie`, `--plop` or `--umzug`.
 
 ## Play on desktop
 

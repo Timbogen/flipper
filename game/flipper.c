@@ -1,10 +1,10 @@
-// Flipper: 1-bit pixel-art pinball, a racing game, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie and Plop in colour.
+// Flipper: 1-bit pixel-art pinball, a racing game, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie, Plop and Umzug in colour.
 //
 // VOID renders at 720x1540. The first 120 pixels belong to the scoreboard;
 // the table below is laid out as 600x1200 art (three art pixels per physics
 // unit) and drawn enlarged to 710x1420.
 //   flipper [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound]
-//           [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop]
+//           [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop | --umzug]
 //
 // Without --rotate, a full-screen picture is turned by 90 degrees when the
 // panel reports a landscape mode. Sound is off unless --sound is given. --gpio reads the arcade buttons from
@@ -14,8 +14,8 @@
 // helper program for the settings menu (see settings.h). The menu also switches to
 // the other games, GRAND PRIX (racer.h), COMB (comb.h), FLOE
 // (floe.h), ABYSS (abyss.h), GLIM (glim.h), KETTLE (kettle.h), TUMP (tump.h) and
-// MAGPIE (magpie.h) and PLOP (plop.h); --race, --comb,
-// --floe, --abyss, --glim, --kettle, --tump, --magpie and --plop start with them.
+// MAGPIE (magpie.h), PLOP (plop.h) and UMZUG (umzug.h); --race, --comb,
+// --floe, --abyss, --glim, --kettle, --tump, --magpie, --plop and --umzug start with them.
 //   flipper --selftest            run automated games without a window
 //   flipper --screenshot out.bmp  render one frame to a file without a window
 
@@ -1278,6 +1278,7 @@ static void to_pixels(Uint32 *px) {
 #include "tump.h"
 #include "magpie.h"
 #include "plop.h"
+#include "umzug.h"
 #include "games.h"
 #include "settings.h"
 
@@ -1792,15 +1793,15 @@ static bool comb_test(void) {
     comb_input(start, false, .01);
     CHECK(play_state() == PLAYING);
     // Taking the pictures for the menu leaves nothing behind.
-    game.hi = 123; comb.hi = 45; floe.hi = 67; aby.hi = 89; glim.hi = 12; ket.hi = 34; tump.hi = 56; mag.hi = 78; plop.hi = 4; race.choice = SPA; app = VOID_GAME;
+    game.hi = 123; comb.hi = 45; floe.hi = 67; aby.hi = 89; glim.hi = 12; ket.hi = 34; tump.hi = 56; mag.hi = 78; plop.hi = 4; van.hi = 90; race.choice = SPA; app = VOID_GAME;
     bool keep = persist_hi;
     take_shots();
-    CHECK(game.hi == 123 && comb.hi == 45 && floe.hi == 67 && aby.hi == 89 && glim.hi == 12 && ket.hi == 34 && tump.hi == 56 && mag.hi == 78 && plop.hi == 4 && race.choice == SPA && app == VOID_GAME && persist_hi == keep);
+    CHECK(game.hi == 123 && comb.hi == 45 && floe.hi == 67 && aby.hi == 89 && glim.hi == 12 && ket.hi == 34 && tump.hi == 56 && mag.hi == 78 && plop.hi == 4 && van.hi == 90 && race.choice == SPA && app == VOID_GAME && persist_hi == keep);
     demo_glim();
     CHECK(glim.score >= 6 && glim.state == PLAYING);       // even with a button held before
     glim_title();
-    CHECK(game.state == ATTRACT && race.state == ATTRACT && comb.state == ATTRACT && floe.state == ATTRACT && aby.state == ATTRACT && glim.state == ATTRACT && ket.state == ATTRACT && tump.state == ATTRACT && mag.state == ATTRACT && plop.state == ATTRACT && !live);
-    game.hi = comb.hi = floe.hi = aby.hi = glim.hi = ket.hi = tump.hi = mag.hi = plop.hi = 0;
+    CHECK(game.state == ATTRACT && race.state == ATTRACT && comb.state == ATTRACT && floe.state == ATTRACT && aby.state == ATTRACT && glim.state == ATTRACT && ket.state == ATTRACT && tump.state == ATTRACT && mag.state == ATTRACT && plop.state == ATTRACT && van.state == ATTRACT && !live);
+    game.hi = comb.hi = floe.hi = aby.hi = glim.hi = ket.hi = tump.hi = mag.hi = plop.hi = van.hi = 0;
     return true;
 #undef CHECK
 }
@@ -2345,6 +2346,83 @@ static bool plop_test(void) {
 #undef CHECK
 }
 
+// Packs the removal van: turning, dropping, full rows, the piano on the boxes and whole games.
+static bool van_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"van_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, fire[PAD_COUNT] = { [PAD_LAUNCH] = true }, left[PAD_COUNT] = { [PAD_LEFT] = true };
+    app = UMZUG_GAME;
+    van_title();
+    van_input(none, false, .01); van_input(start, false, .01);
+    CHECK(play_state() == PLAYING);
+    // Four turns bring every load back, inside its own box all the way.
+    for (int k = 1; k < LOADS; k++) {
+        van.now = (Piece){ .kind = k, .x = 2, .y = 6 };
+        for (int i = 0; i < 4; i++) {
+            CHECK(van_turn());
+            bool seen[5][5] = { { false } };
+            for (int c = 0; c < loads[k].n; c++) { int x, y; van_cell(&van.now, c, &x, &y); x -= van.now.x; y -= van.now.y; CHECK(x >= 0 && y >= 0 && x < 5 && y < 5 && !seen[y][x]); seen[y][x] = true; }
+        }
+        CHECK(van.now.x == 2 && van.now.y == 6 && !van.now.turn);
+    }
+    // Every load comes along sooner or later, in the given numbers.
+    int many[LOADS] = { 0 }, all = 0;
+    for (int k = 1; k < LOADS; k++) all += loads[k].often;
+    van.left = 0;
+    for (int i = 0; i < all; i++) many[van_draw().kind]++;
+    for (int k = 1; k < LOADS; k++) CHECK(many[k] == loads[k].often);
+    // START turns once per press, a held flipper runs to the wall, a pause holds everything.
+    van.now = (Piece){ .kind = CHAIR, .x = 5, .y = 2 };
+    van_input(none, false, .001);
+    for (int i = 0; i < 5; i++) van_input(start, false, .001);
+    CHECK(van.now.turn == 1);
+    van_input(none, false, .001);
+    for (int i = 0; i < 60; i++) van_input(left, false, .01);
+    CHECK(van.now.x == 0);
+    Piece still = van.now;
+    for (int i = 0; i < 300; i++) van_input(fire, true, .01);
+    CHECK(!memcmp(&still, &van.now, sizeof still));
+    van_input(none, false, .001);
+    // LAUNCH is quick but can be seen. A carpet and a lamp lying down fill a row.
+    memset(van.cell, 0, sizeof van.cell); van.score = van.rows = 0; van.trip = 1;
+    van.now = (Piece){ .kind = CARPET, .x = 0 }; van.next = (Piece){ .kind = LAMP, .turn = 1, .x = 5 };
+    int frames = 0;
+    for (; !van.cell[VAN_H-1][0].kind && frames < 60; frames++) van_input(fire, false, 1/60.);
+    CHECK(frames >= 8 && frames <= 28 && van.now.kind == LAMP);
+    van.cell[VAN_H-2][0] = (Stowed){ BOX, 0, 0, 999 };
+    van_settle();
+    CHECK(van.rows == 1 && van.cell[VAN_H-1][0].id == 999 && !van.cell[VAN_H-1][5].kind && van.score >= 100);
+    // The piano goes through boxes down to the floor, but not through anything else.
+    memset(van.cell, 0, sizeof van.cell);
+    for (int y = VAN_H-2; y < VAN_H; y++) for (int x = 0; x < 3; x++) van.cell[y][x] = (Stowed){ BOX, 0, 0, 1000+y*9+x };
+    van.now = (Piece){ .kind = PIANO };
+    van_settle();
+    CHECK(van.cell[VAN_H-1][2].kind == PIANO && van.cell[VAN_H-2][0].kind == PIANO && van.cell[VAN_H-2][2].kind == NO_LOAD);
+    memset(van.cell, 0, sizeof van.cell);
+    van.cell[VAN_H-1][0] = (Stowed){ BOX, 0, 0, 1 }; van.cell[VAN_H-1][1] = (Stowed){ LAMP, 1, 0, 2 };
+    van.now = (Piece){ .kind = PIANO };
+    van_settle();
+    CHECK(van.cell[VAN_H-1][0].kind == BOX && van.cell[VAN_H-2][0].kind == PIANO);
+    CHECK(van_pace(1) < .7);
+    for (int i = 1; i < 30; i++) CHECK(van_pace(i+1) <= van_pace(i));
+    // Someone careful gets far, someone careless is done soon, and the record is kept.
+    int rows[6];
+    for (int g = 0; g < 6; g++) {
+        start_van(); van.seed = (unsigned)g*311; van.left = 0;
+        for (int i = 0; i < 400 && van.state == PLAYING; i++) { van_robot(); van_settle(); }
+        rows[g] = van.rows;
+        for (int y = 0; y < VAN_H; y++) CHECK(!van.full[y]);
+    }
+    printf("umzug: a careful player carries out %d %d %d %d %d %d rows with 400 loads\n", rows[0], rows[1], rows[2], rows[3], rows[4], rows[5]);
+    for (int g = 0; g < 6; g++) CHECK(rows[g] >= 25);
+    van.hi = 0; start_van();
+    for (int i = 0; i < 60*200 && van.state == PLAYING; i++) van_input(i%30 ? none : fire, false, 1/60.);
+    CHECK(play_state() == OVER && van.record && van.hi == van.score && van.hi > 0);
+    van.hi = 0; van_title();
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
 // Lets the robot drive the laps everywhere, then checks the rules around it.
 static bool race_test(void) {
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"race_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
@@ -2589,7 +2667,7 @@ static bool settings_test(void) {
 // stuck or the simulation produces nonsense.
 static int selftest(void) {
     const double strengths[] = { 0.55, 0.7, 0.85, 1.0, 0.6, 0.95, 0.75, 0.65 };
-    int failures = !rules_test() + !leak_test() + !settings_test() + !race_test() + !comb_test() + !floe_test() + !abyss_test() + !glim_test() + !ket_test() + !tump_test() + !mag_test() + !plop_test();
+    int failures = !rules_test() + !leak_test() + !settings_test() + !race_test() + !comb_test() + !floe_test() + !abyss_test() + !glim_test() + !ket_test() + !tump_test() + !mag_test() + !plop_test() + !van_test();
     for (int g = 0; g < 8; g++) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;
@@ -2628,6 +2706,7 @@ static int screenshot(const char *path) {
     if (app == TUMP_GAME) demo_tump();
     if (app == MAGPIE_GAME) demo_mag();
     if (app == PLOP_GAME) demo_plop();
+    if (app == UMZUG_GAME) demo_van();
     if (fat()) render_fat(); else render(0);
     to_pixels(px);
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(px, W, H, 32, W * 4, SDL_PIXELFORMAT_ARGB8888);
@@ -2711,6 +2790,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--tump")) wanted = app = TUMP_GAME;
         else if (!strcmp(argv[i], "--magpie")) wanted = app = MAGPIE_GAME;
         else if (!strcmp(argv[i], "--plop")) wanted = app = PLOP_GAME;
+        else if (!strcmp(argv[i], "--umzug")) wanted = app = UMZUG_GAME;
         else if (!strcmp(argv[i], "--selftest")) { persist_hi = false; return selftest(); }
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { persist_hi = false; return screenshot(argv[i + 1]); }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
@@ -2720,7 +2800,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--settings") && i + 1 < argc) { helper = argv[++i]; has_menu = true; }
         else if (!strcmp(argv[i], "--rotate") && i + 1 < argc) rotate = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
-        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop | --umzug] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
     }
     if (scale < 1) scale = 1;
     bool sideways = rotate == 90 || rotate == 270;
@@ -2771,6 +2851,7 @@ int main(int argc, char **argv) {
     load_tump();
     load_mag();
     load_plop();
+    load_van();
     if (wanted >= 0) app = wanted;
     take_shots();
     SDL_Joystick *joy = NULL;
@@ -2866,6 +2947,7 @@ int main(int argc, char **argv) {
         if (app == TUMP_GAME) tump_input(b, in_menu || paused, dt);
         if (app == MAGPIE_GAME) mag_input(b, in_menu || paused, dt);
         if (app == PLOP_GAME) plop_input(b, in_menu || paused, dt);
+        if (app == UMZUG_GAME) van_input(b, in_menu || paused, dt);
         for (int i = 0; fat() && i < PAD_COUNT; i++) b[i] = false;   // VOID rests meanwhile
         if (b[PAD_START] && !pad_prev[PAD_START]) press_start();
         memcpy(pad_prev, b, sizeof b);

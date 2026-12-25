@@ -204,9 +204,9 @@ static void layout(void) {
         add_row(5, menu.ask, menu.pick, menu.ask == DO_GAME ? "Change the game" : menu.ask == DO_LEAVE ? "Leave the game" :
                 menu.ask == DO_RESET ? reset_text() : "Switch off");
     } else if (menu.screen == MENU_GAMES) {
-        int cols = 5, gap = 14, step = SHOT_W+gap;
+        int cols = 4, gap = 24, step = SHOT_W+gap;
         for (int i = 0; i < GAMES; i++)                // a shorter last row stays in the middle
-            add_item((W-SDL_min(cols, GAMES-i/cols*cols)*step+gap)/2+i%cols*step, GAMES_Y+i/cols*(SHOT_H+74), SHOT_W, SHOT_H+44, DO_PICK, i, games[i].name);
+            add_item((W-SDL_min(cols, GAMES-i/cols*cols)*step+gap)/2+i%cols*step, GAMES_Y+i/cols*(SHOT_H+70), SHOT_W, SHOT_H+44, DO_PICK, i, games[i].name);
         add_item(40, 1290, 312, 84, DO_MAIN, 0, "Settings");
         add_item(368, 1290, 312, 84, DO_CLOSE, 0, play_state() == PLAYING ? "Continue" : "Back");
     } else if (menu.screen == MENU_NETWORKS) {
@@ -299,6 +299,7 @@ static void act(const Item *it) {
         else if (app == TUMP_GAME) { tump.hi = 0; save_tump(); }
         else if (app == MAGPIE_GAME) { mag.hi = 0; save_mag(); }
         else if (app == PLOP_GAME) { plop.hi = 0; save_plop(); }
+        else if (app == UMZUG_GAME) { van.hi = 0; save_van(); }
         else if (app == RACE_GAME) {
             memset(race.best_lap, 0, sizeof race.best_lap); memset(race.best_race, 0, sizeof race.best_race);
             save_times();
