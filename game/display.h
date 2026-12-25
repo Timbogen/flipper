@@ -251,7 +251,7 @@ static void scoreboard(void) {
     }
     snprintf(s,sizeof s,"X%d",game.mult);
     text(s,20,73,7,1);
-    // The gear of the settings menu takes the corner where there is a menu.
+    // The three bars of the menu take the corner where there is a menu.
     int sector_x = has_menu ? 621 : 655, trim = has_menu ? 18 : 0;
     text_c("SECTOR",68,3,sector_x);
     snprintf(s,sizeof s,"%02d",game.sector);

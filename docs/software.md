@@ -32,15 +32,15 @@ updates itself from GitHub releases.
 Every button has two tabs: one goes to its signal pin, the other to ground. The
 two plugs of a button sit side by side in one row across the header.
 
-## Settings on the flipper
+## Menu and settings on the flipper
 
-Press **Launch** on the title screen or **Start** during a game, or tap the gear
-in the top right corner. A running game pauses and continues after a short
+Press **Launch** on the title screen or **Start** during a game, or tap the three
+bars in the top right corner. A running game pauses and continues after a short
 countdown. The flippers move, **Start** selects and
-**Launch** goes back, or down one row on the keyboard. *Games* shows a picture of
-VOID, Grand Prix, Comb, Floe, Abyss, Glim and Kettle to choose from; the flipper remembers the choice.
-All but VOID need Start and Launch themselves, so hold both flippers for a second there to
-open the menu during a game. *Wi-Fi* lists the networks
+**Launch** goes back, or down one row on the keyboard. The menu opens with a picture of
+VOID, Grand Prix, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie and Plop to choose from; the flipper remembers the choice.
+All but VOID and Plop need Start and Launch themselves, so hold both flippers for a second there to
+open the menu during a game. *Settings* below the games leads to the rest: *Wi-Fi* lists the networks
 nearby and asks for the password. It is saved on the card only once it has
 worked. *Automatic updates* turns updates on or off and *Update now* looks for a
 new version right away. *Reset high score* (or *Reset lap times*), *Leave the game* and *Switch off* ask

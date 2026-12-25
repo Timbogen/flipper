@@ -32,7 +32,8 @@ After changing the game, cabinet or screenshots, rebuild its files with
 
 GRAND PRIX is a colour racing game in the style of the late eighties, in
 [game/racer.h](game/racer.h). Drive two laps of Spa-Francorchamps, Hockenheim,
-Monaco or Monza against seven rivals. There are no pit stops. The flippers steer,
+Monaco, Monza, Suzuka, Silverstone, Interlagos or Spielberg, or of two invented circuits,
+the snowy Polaris and the volcanic Vulcano, against seven rivals. There are no pit stops. The flippers steer,
 **Start** is the throttle and the red **Launch** button brakes. The car
 helps a little in bends, but it never brakes by itself: too fast into a corner
 and it runs off the road. Signs fly
@@ -63,8 +64,22 @@ KETTLE, in [game/kettle.h](game/kettle.h), is a copper kettle that flies through
 factory on its own steam. Hold **Start** to rise. Sugar cubes fill the whistle, and **Launch**
 blows it to clear the way of cogs, pistons and teaspoons.
 
-*Games* in the settings menu shows a picture of each game to choose from. On the
-desktop, start them with `./game/flipper --race`, `--comb`, `--floe`, `--abyss`, `--glim` or `--kettle`.
+TUMP, in [game/tump.h](game/tump.h), is about a mole who wants to touch the moon. Dig for copper
+and crystal, get better claws at the workshop, fetch three stars from the deep and heap up a
+hill to the moon before sunrise. **Launch** digs down, or sideways with a flipper held;
+**Start** digs and builds upwards, or builds a bridge with a flipper held.
+
+MAGPIE, in [game/magpie.h](game/magpie.h), is a quiz in German with its questions in
+[game/questions.h](game/questions.h). The four buttons are the four answers; in between there
+are flags to recognise and numbers to guess with the flippers. Play alone until three feathers
+are lost, or as a duel for two.
+
+PLOP, in [game/plop.h](game/plop.h), puts two sumo frogs on a shrinking lily pad. Each player
+has one flipper button: hold it to stop the aim and charge, let go to hop, and push the other
+frog into the water. Alone, beat five rivals in a row.
+
+The menu shows a picture of each game to choose from, and has a button for the settings. On the
+desktop, start them with `./game/flipper --race`, `--comb`, `--floe`, `--abyss`, `--glim`, `--kettle`, `--tump`, `--magpie` or `--plop`.
 
 ## Play on desktop
 

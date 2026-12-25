@@ -1,5 +1,5 @@
-// Settings menu, opened with LAUNCH on the title screen, with START during a
-// game (which pauses it) or with the gear in the corner. It works with the
+// The menu: the games first, and the settings behind a button of their own. Opened with LAUNCH on the title screen, with START during a
+// game (which pauses it) or with the three bars in the corner. It works with the
 // four arcade buttons alone; a touchscreen or mouse can tap the same items.
 // Everything outside the game goes through a helper program (--settings PATH,
 // os/.../usr/bin/flipper-wifi on the Pi), which runs in the background:
@@ -185,13 +185,8 @@ static void layout(void) {
     if (menu.screen == MENU_MAIN) {
         bool playing = play_state() == PLAYING;
         int row = 0;
-        if (playing) {
-            add_row(row++, DO_CLOSE, 0, "Continue the game");
-            add_row(row++, DO_ASK, DO_LEAVE, "Leave the game");
-        }
-        Item *it = add_row(row++, DO_GAMES, 0, "Games");
-        snprintf(it->value, sizeof it->value, "%s", games[app].name);
-        it = add_row(row++, DO_WIFI, 0, "Wi-Fi");
+        if (playing) add_row(row++, DO_ASK, DO_LEAVE, "Leave the game");
+        Item *it = add_row(row++, DO_WIFI, 0, "Wi-Fi");
         snprintf(it->value, sizeof it->value, "%s", menu.stale ? "" : menu.ssid[0] ? menu.ssid : "Not connected");
         it->busy = menu.stale;
         it = add_row(row++, DO_UPDATES, 0, "Automatic updates");
@@ -203,16 +198,17 @@ static void layout(void) {
         it = add_row(row++, DO_ASK, DO_RESET, reset_text());
         if (app != RACE_GAME) snprintf(it->value, sizeof it->value, "%d", *bests[app]);
         add_row(row++, DO_ASK, DO_OFF, "Switch off");
-        if (!playing) add_row(row, DO_CLOSE, 0, "Back");
+        add_row(row, DO_GAMES, 0, "Back to the games");
     } else if (menu.screen == MENU_CONFIRM) {
-        add_row(4, DO_MAIN, 0, "Cancel");
+        add_row(4, menu.ask == DO_GAME ? DO_GAMES : DO_MAIN, 0, "Cancel");
         add_row(5, menu.ask, menu.pick, menu.ask == DO_GAME ? "Change the game" : menu.ask == DO_LEAVE ? "Leave the game" :
                 menu.ask == DO_RESET ? reset_text() : "Switch off");
     } else if (menu.screen == MENU_GAMES) {
-        int cols = GAMES > 6 ? 4 : GAMES > 4 ? 3 : 2, gap = cols > 3 ? 14 : 56, step = SHOT_W+gap;
+        int cols = 5, gap = 14, step = SHOT_W+gap;
         for (int i = 0; i < GAMES; i++)                // a shorter last row stays in the middle
             add_item((W-SDL_min(cols, GAMES-i/cols*cols)*step+gap)/2+i%cols*step, GAMES_Y+i/cols*(SHOT_H+74), SHOT_W, SHOT_H+44, DO_PICK, i, games[i].name);
-        add_item(40, 1290, W-80, 84, DO_MAIN, 0, "Back");
+        add_item(40, 1290, 312, 84, DO_MAIN, 0, "Settings");
+        add_item(368, 1290, 312, 84, DO_CLOSE, 0, play_state() == PLAYING ? "Continue" : "Back");
     } else if (menu.screen == MENU_NETWORKS) {
         for (int i = 0; i < menu.nets; i++) {
             Item *it = add_row(i, DO_NETWORK, i, menu.net[i].ssid);
@@ -262,7 +258,7 @@ static void open_settings(void) {
     menu.idle = menu.resume = 0;
     memset(menu.pass, 0, sizeof menu.pass);
     refresh_status();
-    show(MENU_MAIN, 0);
+    show(MENU_GAMES, app);
 }
 static void act(const Item *it) {
     size_t n = strlen(menu.pass);
@@ -300,6 +296,9 @@ static void act(const Item *it) {
         else if (app == ABYSS_GAME) { aby.hi = 0; save_abyss(); }
         else if (app == GLIM_GAME) { glim.hi = 0; save_glim(); }
         else if (app == KETTLE_GAME) { ket.hi = 0; save_ket(); }
+        else if (app == TUMP_GAME) { tump.hi = 0; save_tump(); }
+        else if (app == MAGPIE_GAME) { mag.hi = 0; save_mag(); }
+        else if (app == PLOP_GAME) { plop.hi = 0; save_plop(); }
         else if (app == RACE_GAME) {
             memset(race.best_lap, 0, sizeof race.best_lap); memset(race.best_race, 0, sizeof race.best_race);
             save_times();
@@ -402,8 +401,10 @@ static void settings_input(const bool *b, double dt) {
         // LAUNCH shoots the ball during a game. Right after one it may still be meant for it.
         bool playing = play_state() == PLAYING;
         // The other games need START and LAUNCH themselves, so there it takes both flippers.
-        menu.both = fat() && playing && b[PAD_LEFT] && b[PAD_RIGHT] ? menu.both+dt : 0;
-        if (fat() && playing ? menu.both > 1 : playing ? hit[PAD_START] :
+        // Two players hold those all the time in Plop, which has START to spare.
+        bool flips = fat() && app != PLOP_GAME;
+        menu.both = flips && playing && b[PAD_LEFT] && b[PAD_RIGHT] ? menu.both+dt : 0;
+        if (flips && playing ? menu.both > 1 : playing ? hit[PAD_START] :
             hit[PAD_LAUNCH] && (play_state() == ATTRACT || state_time() > (fat() ? 3 : 1))) open_settings();
         return;
     }
@@ -413,8 +414,9 @@ static void settings_input(const bool *b, double dt) {
     if (hit[PAD_START] && menu.count) act(&menu.items[menu.focus]);
     else if (hit[PAD_LAUNCH]) {
         if (menu.screen == MENU_KEYS) next_row();
-        else if (menu.screen == MENU_MAIN) act(&(Item){ .act = DO_CLOSE });
-        else if (menu.screen == MENU_NETWORKS || menu.screen == MENU_CONFIRM || menu.screen == MENU_GAMES) act(&(Item){ .act = DO_MAIN });
+        else if (menu.screen == MENU_GAMES) act(&(Item){ .act = DO_CLOSE });
+        else if (menu.screen == MENU_MAIN || (menu.screen == MENU_CONFIRM && menu.ask == DO_GAME)) act(&(Item){ .act = DO_GAMES });
+        else if (menu.screen == MENU_NETWORKS || menu.screen == MENU_CONFIRM) act(&(Item){ .act = DO_MAIN });
         else if (menu.screen == MENU_RESULT) act(&menu.items[menu.count-1]);
     }
 }
@@ -484,6 +486,20 @@ static void draw_spinner(int x, int y, int sc, int c) {
     }
 }
 
+// Square pixels like the lettering; x and y are the top right corner.
+static const char *const gear_art[11] = {
+    "....###....", ".##.###.##.", ".#########.", "..#######..", "####...####", "####...####",
+    "####...####", "..#######..", ".#########.", ".##.###.##.", "....###....",
+}, *const menu_art[11] = {
+    "###########", "###########", "...........", "...........", "###########", "###########",
+    "...........", "...........", "###########", "###########", "...........",
+};
+static void draw_icon(const char *const *art, int x, int y, int sc, int c) {
+    x -= 11*sc;
+    fill(x-sc, y-sc, x+12*sc, y+12*sc, !c);
+    for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++)
+        if (art[j][i] == '#') fill(x+i*sc, y+j*sc, x+(i+1)*sc, y+(j+1)*sc, c);
+}
 static void draw_item(const Item *it, bool focus) {
     if (it->act == DO_PICK) {
         // A frame for the picture, which preview_pixels() adds in its own colours.
@@ -499,6 +515,7 @@ static void draw_item(const Item *it, bool focus) {
     bool key = menu.screen == MENU_KEYS;
     if (key) { type_c(it->label, it->x+it->w/2, ty, 4, c); return; }
     int right = it->x+it->w-24;
+    if (menu.screen == MENU_GAMES && it->act == DO_MAIN) { draw_icon(gear_art, right, it->y+20, 4, c); right -= 50; }
     if (it->bars >= 0) {
         for (int i = 0; i < 4; i++) {
             int x = right-58+i*15, h = 10+i*10, y = it->y+it->h/2+20;
@@ -530,8 +547,10 @@ static void draw_settings(void) {
     fill(40, 210, W-40, 213, 1);
     if (pick) {
         int which = menu.focus < GAMES ? menu.items[menu.focus].arg : app;
-        type_c(games[which].about, W/2, 1082, 4, 1);
-        for (int i = 0; i < 3; i++) type_c(games[which].how[i], W/2, 1146+i*42, 3, 1);
+        static const char *const more[3] = { "Wi-Fi and updates", "Reset a high score", "Switch the flipper off" };
+        bool set = menu.count && menu.items[menu.focus].act == DO_MAIN;
+        type_c(set ? "Settings" : games[which].about, W/2, 1082, 4, 1);
+        for (int i = 0; i < 3; i++) type_c(set ? more[i] : games[which].how[i], W/2, 1146+i*42, 3, 1);
     } else if (menu.screen == MENU_NETWORKS) {
         const char *s = menu.scanning ? "Searching for networks" : menu.nets ? "Choose your network" : "No networks found";
         type_c(s, W/2, 245, 3, 1);
@@ -586,17 +605,6 @@ static void preview_pixels(Uint32 *px) {
         for (int y = 0; it->act == DO_PICK && y < SHOT_H; y++) memcpy(&px[(it->y+y)*W+it->x], shots[it->arg][y], sizeof shots[0][0]);
     }
 }
-// Square pixels like the lettering; x and y are the top right corner.
-static const char *const gear_art[11] = {
-    "....###....", ".##.###.##.", ".#########.", "..#######..", "####...####", "####...####",
-    "####...####", "..#######..", ".#########.", ".##.###.##.", "....###....",
-};
-static void draw_gear(int x, int y, int sc) {
-    x -= 11*sc;
-    fill(x-sc, y-sc, x+12*sc, y+12*sc, 0);
-    for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++)
-        if (gear_art[j][i] == '#') fill(x+i*sc, y+j*sc, x+(i+1)*sc, y+(j+1)*sc, 1);
-}
 // Darkens the table to a quarter by keeping one pixel of four. The balls stay
 // bright, so that the player sees where the game goes on.
 static void dim_table(void) {
@@ -614,17 +622,17 @@ static void dim_table(void) {
 // A game in fat pixels without a countdown needs only these two, in its own fat pixels.
 static void small_overlay(void) {
     if (!helper) return;
-    static const char *const hint = "LAUNCH FOR SETTINGS";
+    static const char *const hint = "LAUNCH FOR MENU";
     bool title = play_state() == ATTRACT;
     int x = title ? RW-26 : RW-18, y = title ? 3 : 24;
     box(x-1, y-1, x+12, y+12, BLACK);
-    for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++) if (gear_art[j][i] == '#') box(x+i, y+j, x+i+1, y+j+1, WHITE);
+    for (int j = 0; j < 11; j++) for (int i = 0; i < 11; i++) if (menu_art[j][i] == '#') box(x+i, y+j, x+i+1, y+j+1, WHITE);
     if (title) rtext_c(hint, RW/2, 499, 1, WHITE);
 }
 // Drawn over the game and the title screen.
 static void draw_overlay(void) {
     if (!helper) return;
-    if (play_state() == PLAYING || (fat() && play_state() == OVER)) draw_gear(W-22, 73, 3); else draw_gear(W-44, 44, 4);
+    if (play_state() == PLAYING || (fat() && play_state() == OVER)) draw_icon(menu_art, W-22, 73, 3, 1); else draw_icon(menu_art, W-44, 44, 4, 1);
     if (play_state() == PLAYING && menu.resume > 0) {
         char s[2] = { (char)('0'+(int)ceil(clampd(menu.resume/RESUME_TIME, .01, 1)*3)), 0 };
         dim_table();
@@ -636,7 +644,7 @@ static void draw_overlay(void) {
         disc(W/2, y, 90, 1); disc(W/2, y, 84, 0);
         text_c(s, y-35, 14, W/2.0);
     }
-    if (play_state() == ATTRACT) text_c("LAUNCH FOR SETTINGS", HINT_Y, 4, W/2.0);
+    if (play_state() == ATTRACT) text_c("LAUNCH FOR MENU", HINT_Y, 4, W/2.0);
 }
 
 // ---------------------------------------------------------------------------

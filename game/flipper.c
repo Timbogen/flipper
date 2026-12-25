@@ -1,10 +1,10 @@
-// Flipper: 1-bit pixel-art pinball, a racing game, Comb, Floe, Abyss, Glim and Kettle in colour.
+// Flipper: 1-bit pixel-art pinball, a racing game, Comb, Floe, Abyss, Glim, Kettle, Tump, Magpie and Plop in colour.
 //
 // VOID renders at 720x1540. The first 120 pixels belong to the scoreboard;
 // the table below is laid out as 600x1200 art (three art pixels per physics
 // unit) and drawn enlarged to 710x1420.
 //   flipper [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound]
-//           [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle]
+//           [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop]
 //
 // Without --rotate, a full-screen picture is turned by 90 degrees when the
 // panel reports a landscape mode. Sound is off unless --sound is given. --gpio reads the arcade buttons from
@@ -13,8 +13,9 @@
 // on the Pi uses it to restart only when nobody is playing. --settings names the
 // helper program for the settings menu (see settings.h). The menu also switches to
 // the other games, GRAND PRIX (racer.h), COMB (comb.h), FLOE
-// (floe.h), ABYSS (abyss.h), GLIM (glim.h) and KETTLE (kettle.h); --race, --comb,
-// --floe, --abyss, --glim and --kettle start with them.
+// (floe.h), ABYSS (abyss.h), GLIM (glim.h), KETTLE (kettle.h), TUMP (tump.h) and
+// MAGPIE (magpie.h) and PLOP (plop.h); --race, --comb,
+// --floe, --abyss, --glim, --kettle, --tump, --magpie and --plop start with them.
 //   flipper --selftest            run automated games without a window
 //   flipper --screenshot out.bmp  render one frame to a file without a window
 
@@ -58,7 +59,7 @@
 // Button numbers, used for a USB gamepad and for the Pi's GPIO pins.
 enum { PAD_LEFT = 0, PAD_RIGHT = 1, PAD_START = 2, PAD_LAUNCH = 3, PAD_COUNT };
 
-static bool has_menu;            // a settings menu exists, so show its gear
+static bool has_menu;            // a menu exists, so show its three bars
 
 // The launch button charges while held; launch strength is how long it was held.
 #define LAUNCH_CHARGE_TIME 0.9   // seconds of holding for full strength
@@ -1274,6 +1275,9 @@ static void to_pixels(Uint32 *px) {
 #include "abyss.h"
 #include "glim.h"
 #include "kettle.h"
+#include "tump.h"
+#include "magpie.h"
+#include "plop.h"
 #include "games.h"
 #include "settings.h"
 
@@ -1788,15 +1792,15 @@ static bool comb_test(void) {
     comb_input(start, false, .01);
     CHECK(play_state() == PLAYING);
     // Taking the pictures for the menu leaves nothing behind.
-    game.hi = 123; comb.hi = 45; floe.hi = 67; aby.hi = 89; glim.hi = 12; ket.hi = 34; race.choice = SPA; app = VOID_GAME;
+    game.hi = 123; comb.hi = 45; floe.hi = 67; aby.hi = 89; glim.hi = 12; ket.hi = 34; tump.hi = 56; mag.hi = 78; plop.hi = 4; race.choice = SPA; app = VOID_GAME;
     bool keep = persist_hi;
     take_shots();
-    CHECK(game.hi == 123 && comb.hi == 45 && floe.hi == 67 && aby.hi == 89 && glim.hi == 12 && ket.hi == 34 && race.choice == SPA && app == VOID_GAME && persist_hi == keep);
+    CHECK(game.hi == 123 && comb.hi == 45 && floe.hi == 67 && aby.hi == 89 && glim.hi == 12 && ket.hi == 34 && tump.hi == 56 && mag.hi == 78 && plop.hi == 4 && race.choice == SPA && app == VOID_GAME && persist_hi == keep);
     demo_glim();
     CHECK(glim.score >= 6 && glim.state == PLAYING);       // even with a button held before
     glim_title();
-    CHECK(game.state == ATTRACT && race.state == ATTRACT && comb.state == ATTRACT && floe.state == ATTRACT && aby.state == ATTRACT && glim.state == ATTRACT && ket.state == ATTRACT && !live);
-    game.hi = comb.hi = floe.hi = aby.hi = glim.hi = ket.hi = 0;
+    CHECK(game.state == ATTRACT && race.state == ATTRACT && comb.state == ATTRACT && floe.state == ATTRACT && aby.state == ATTRACT && glim.state == ATTRACT && ket.state == ATTRACT && tump.state == ATTRACT && mag.state == ATTRACT && plop.state == ATTRACT && !live);
+    game.hi = comb.hi = floe.hi = aby.hi = glim.hi = ket.hi = tump.hi = mag.hi = plop.hi = 0;
     return true;
 #undef CHECK
 }
@@ -2088,6 +2092,259 @@ static bool ket_test(void) {
 #undef CHECK
 }
 
+// Digs and builds in Tump through its buttons and by itself.
+static bool tump_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"tump_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, up[PAD_COUNT] = { [PAD_START] = true }, dig[PAD_COUNT] = { [PAD_LAUNCH] = true };
+    const bool right[PAD_COUNT] = { [PAD_RIGHT] = true }, side[PAD_COUNT] = { [PAD_RIGHT] = true, [PAD_LAUNCH] = true }, bridge[PAD_COUNT] = { [PAD_RIGHT] = true, [PAD_START] = true };
+    const double dt = 1/60.;
+    app = TUMP_GAME;
+    tump_title();
+    tump_input(none, false, dt); tump_input(up, false, dt); tump_input(none, false, dt);
+    CHECK(play_state() == PLAYING && tump.hearts == HEARTS);
+    // Red digs down, with a flipper to the side; START comes back up on heaped earth.
+    for (int r = GRASS; r < GRASS+6; r++) for (int c = 0; c < TUMP_W; c++) tump.cell[r][c] = EARTH;
+    int soil = tump.soil;
+    for (int i = 0; i < 200 && tump.r < GRASS+2; i++) tump_input(dig, false, dt);
+    CHECK(tump.r == GRASS+2 && tump.c == SHOP-3 && tump.soil == soil+6);
+    for (int i = 0; i < 100 && tump.c < SHOP-1; i++) tump_input(side, false, dt);
+    CHECK(tump.c == SHOP-1 && tump.r == GRASS+2);
+    tump.t = 0; tump.cell[GRASS+1][tump.c] = SHROOM;
+    for (int i = 0; i < 200 && tump.r > GRASS-2; i++) tump_input(up, false, dt);   // the next rise has begun
+    for (int i = 0; i < 20; i++) tump_input(none, false, dt);
+    // Even where a mushroom was left standing.
+    CHECK(tump.r == GRASS-3 && tump_at(tump.c, GRASS-2) == HEAP && tump_at(tump.c, GRASS+2) == HEAP);
+    // A bridge holds over the edge, and nothing moves in a pause.
+    int c = tump.c;
+    for (int i = 0; i < 80 && tump.c < c+3; i++) tump_input(bridge, false, dt);
+    CHECK(tump.c == c+3 && tump.r == GRASS-3);
+    double left = tump.left;
+    for (int i = 0; i < 60; i++) tump_input(right, true, dt);
+    CHECK(tump.left == left && tump.c == c+3);
+    // No earth, no heap. A long fall hurts, a short one does not.
+    tump.t = 0; tump.soil = 0; tump.c = 3; tump.r = GRASS-5;
+    for (int i = 0; i < 60; i++) tump_input(none, false, dt);
+    CHECK(tump.r == GRASS-1 && tump.hearts == HEARTS);
+    for (int i = 0; i < 60; i++) tump_input(up, false, dt);
+    CHECK(tump.r == GRASS-1);
+    tump.t = 0; tump.r = GRASS-12;
+    for (int i = 0; i < 90; i++) tump_input(none, false, dt);
+    CHECK(tump.r == GRASS-1 && tump.hearts == HEARTS-1);
+    // Stone needs copper claws, and the workshop makes them.
+    tump.cell[GRASS][3] = STONES;
+    for (int i = 0; i < 90; i++) tump_input(dig, false, dt);
+    CHECK(tump.cell[GRASS][3] == STONES);
+    tump.t = 0; tump.copper = NEED; tump.c = SHOP-3; tump.cell[GRASS][SHOP-3] = EARTH;
+    for (int i = 0; i < 60; i++) tump_input(right, false, dt);
+    CHECK(tump.claws == 1 && tump.copper == 0);
+    CHECK(dig_time(STONES, 1) > 0 && dig_time(DEEP, 1) < 0 && dig_time(DEEP, 2) > 0 && dig_time(ROCK, 2) < 0);
+    // The moon wants all three stars.
+    tump.stars = STARS-1; tump.t = 0; tump.c = tump.moon_c; tump.r = tump.moon_r;
+    tump_arrive();
+    CHECK(tump.won <= 0);
+    tump.stars = STARS; tump_arrive();
+    CHECK(tump.won > 0);
+    for (int i = 0; i < 60*6; i++) tump_input(none, false, dt);
+    CHECK(tump.night == 2 && !tump.stars && !tump.claws);
+    // Sunrise ends the game.
+    tump.hi = 1; tump.left = .01;
+    tump_input(none, false, dt);
+    CHECK(play_state() == OVER && tump.record && tump.hi == tump.score);
+    // Every ground can be finished; six of them, two in later nights.
+    int won = 0;
+    for (int run = 0; run < 6; run++) {
+        bool b[PAD_COUNT];
+        start_tump();
+        tump.seed = 100u*(unsigned)run+1; tump.night = run < 4 ? 1 : run; new_ground();
+        int i = 0;
+        for (; i < 60*620 && tump.state == PLAYING && tump.won <= 0; i++) {
+            tump_robot(b); tump_input(b, false, dt);
+            CHECK(tump.c >= 0 && tump.c < TUMP_W && tump.r >= 0 && tump.r < ROCK_AT && tump.soil >= 0);
+        }
+        won += tump.won > 0;
+        printf("tump: night %d, %s after %d s, %d stars, claws %d, %d hearts, score %d\n", tump.night, tump.won > 0 ? "moon" : "lost", i/60, tump.stars, tump.claws, tump.hearts, tump.score);
+    }
+    CHECK(won >= 5);
+    demo_tump();
+    CHECK(tump.state == PLAYING && tump.copper >= 4);
+    tump_title();
+    tump.hi = 0;
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Plays Magpie through its buttons, alone and in a duel, and checks every question.
+static bool mag_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"mag_test:%d: %s (%d)\n",__LINE__,#condition,at); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, right[PAD_COUNT] = { [PAD_RIGHT] = true };
+    const bool both[PAD_COUNT] = { [PAD_LEFT] = true, [PAD_RIGHT] = true };
+    const double dt = 1/60.;
+    int at = 0, many[4] = { 0 };
+    // Everything fits on its card, and no answer or question stands there twice.
+    for (at = 0; at < MAG_Q; at++) {
+        const Question *q = &questions[at];
+        CHECK(q->level >= 1 && q->level <= 3 && mag_wrap(q->ask, 214, 0, 0, 2, -1) <= 6);
+        CHECK(!q->fact || mag_wrap(q->fact, 208, 0, 0, 1, -1) <= 4);
+        for (int i = 0; i < 4; i++) { CHECK(mag_len(q->answer[i], NULL) <= 16); for (int k = 0; k < i; k++) CHECK(strcmp(q->answer[i], q->answer[k])); }
+        for (int i = 0; i < at; i++) CHECK(strcmp(q->ask, questions[i].ask));
+        many[q->level]++;
+    }
+    for (at = 0; at < MAG_G; at++) { const Guess *g = &guesses[at]; CHECK(g->from < g->right && g->right < g->to && mag_wrap(g->ask, 214, 0, 0, 2, -1) <= 6); }
+    for (at = 0; at < MAG_F; at++) CHECK(mag_len(flags[at].land, NULL) <= 16);
+    printf("magpie: %d questions (%d easy, %d medium, %d hard), %d guesses, %d flags\n", MAG_Q, many[1], many[2], many[3], MAG_G, MAG_F);
+    app = MAGPIE_GAME;
+    mag.players = 1; mag_title();
+    mag_input(none, false, dt); mag_input(start, false, dt); mag_input(none, false, dt);
+    CHECK(play_state() == PLAYING && mag.players == 1 && mag.feathers == FEATHERS);
+    // A right answer pays, a wrong one costs a feather, and both flippers together count as none.
+    for (int i = 0; i < 90; i++) mag_input(none, false, dt);
+    CHECK(mag.phase == MAG_ASK && mag.kind == MAG_CHOICE);
+    for (int i = 0; i < 60; i++) mag_input(both, false, dt);
+    for (int i = 0; i < 30; i++) mag_input(right, false, dt);
+    mag_input(none, false, dt);
+    CHECK(mag.phase == MAG_ASK);
+    double left = mag.left;
+    for (int i = 0; i < 60; i++) mag_input(start, true, dt);
+    CHECK(mag.left == left);
+    mag_input(none, false, dt);
+    for (int k = 0; k < 4; k++) mag.order[k] = (k+3)%4;                 // the right one is on the right flipper
+    mag_input(right, false, dt); mag_input(none, false, dt);
+    for (int i = 0; i < 12; i++) mag_input(none, false, dt);
+    CHECK(mag.phase == MAG_SHOW && mag.picked == PAD_RIGHT && mag.good && mag.score[0] >= 100 && mag.treasures == 1);
+    for (int i = 0; i < 60*9; i++) mag_input(none, false, dt);
+    CHECK(mag.turn == 1 && mag.phase == MAG_ASK);
+    for (int i = 0; i < 60*26; i++) mag_input(none, false, dt);
+    CHECK(mag.phase == MAG_SHOW && mag.picked == -1 && mag.feathers == FEATHERS-1);
+    // Guessing: the flippers stay within the range, exact is best.
+    for (at = 0; at < MAG_G; at++) {
+        mag.turn = 4; mag_next(); mag.id = at; mag.phase = MAG_ASK; mag.value = guesses[at].from;
+        CHECK(mag.kind == MAG_GUESS);
+        mag_input(none, false, dt); mag_input(right, false, dt);
+        CHECK(mag.value == guesses[at].from+guesses[at].step);
+        for (int i = 0; i < 60*12; i++) mag_input(right, false, dt);
+        CHECK(mag.value == guesses[at].to && mag.phase == MAG_ASK);
+        mag.value = guesses[at].right; mag.feathers = 3;
+        mag_input(none, false, dt); mag_input(start, false, dt); mag_input(none, false, dt);
+        CHECK(mag.phase == MAG_SHOW && mag.good && mag.gained >= 400);
+    }
+    at = 0;
+    // Guessing blindly ends the game soon, knowing everything goes on.
+    for (int smart = 0; smart < 2; smart++) {
+        mag.players = 1; start_mag(); mag.seed = 5; mag.hi = 0;
+        int asked = 0;
+        for (int i = 0; i < 60*900 && mag.state == PLAYING && asked < 60; i++) {
+            bool b[PAD_COUNT] = { false };
+            if (mag.phase == MAG_ASK && mag.t > .5 && !mag.was[PAD_START] && !mag.was[PAD_LAUNCH]) {
+                if (smart) { if (mag.kind == MAG_GUESS) mag.value = guesses[mag.id].right; else for (int k = 0; k < 4; k++) if (mag_right(k) && k != PAD_START) { int q = mag.order[k]; mag.order[k] = mag.order[PAD_START]; mag.order[PAD_START] = q; break; } }
+                b[PAD_START] = true; asked++;
+            }
+            mag_input(b, false, dt);
+        }
+        CHECK(smart ? asked == 60 && mag.feathers == FEATHERS : play_state() == OVER && mag.hi == mag.score[0]);
+    }
+    // A duel has twelve turns and then a result; it leaves the record alone.
+    mag.hi = 0; mag.players = 2; start_mag();
+    for (int i = 0; i < 60*900 && mag.state == PLAYING; i++) mag_input(i%40 ? none : start, false, dt);
+    CHECK(play_state() == OVER && mag.turn == DUEL_TURNS-1 && !mag.hi && !mag.record);
+    mag.players = 1; mag_title();
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
+// Lets the frogs of Plop fight each other and checks hops, bumps, the menu and both kinds of match.
+static bool plop_test(void) {
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"plop_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
+    const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, left[PAD_COUNT] = { [PAD_LEFT] = true }, right[PAD_COUNT] = { [PAD_RIGHT] = true };
+    const bool both[PAD_COUNT] = { [PAD_LEFT] = true, [PAD_RIGHT] = true };
+    const double dt = 1/60.;
+    app = PLOP_GAME;
+    plop.players = 1; plop_title();
+    plop_input(none, false, dt); plop_input(right, false, dt);
+    CHECK(plop.players == 2);
+    plop_input(none, false, dt); plop_input(start, false, dt);
+    CHECK(play_state() == PLAYING && plop.phase == PLOP_READY);
+    while (plop.phase == PLOP_READY) plop_input(none, false, dt);
+    // A hop lands where the ring was, at any strength; the aim rests while the button is held.
+    for (int k = 0; k < 4; k++) {
+        plop_round(); plop.phase = PLOP_FIGHT; plop.fly_t = 99;
+        plop.frog[0] = (Frog){ .x = -90, .spin = 1 }; plop.frog[1] = (Frog){ .y = 90 };
+        for (int i = 0; i < 6+k*14; i++) plop_input(left, false, dt);
+        double load = plop.frog[0].load, a = plop.frog[0].a;
+        CHECK(plop.frog[0].state == PLOP_LOAD && a == 0 && load > 0);
+        for (int i = 0; i < 90; i++) plop_input(none, false, dt);
+        CHECK(plop.frog[0].state == PLOP_SIT && fabs(plop.frog[0].x+90-plop_reach(load)) < 6);
+    }
+    // A hop from the side drives the other one towards the edge and leaves it dizzy.
+    plop_round(); plop.phase = PLOP_FIGHT; plop.fly_t = 99;
+    plop.frog[0] = (Frog){ .x = 20, .spin = 1 }; plop.frog[1] = (Frog){ .x = 74, .a = PI, .spin = 1 };
+    for (int i = 0; i < 45; i++) plop_input(left, false, dt);
+    bool dizzy = false;
+    for (int i = 0; i < 300 && plop.phase != PLOP_READY; i++) { plop_input(none, false, dt); dizzy |= plop.frog[1].state == PLOP_DIZZY; }
+    CHECK(dizzy && plop.wins[0] == 1 && !plop.wins[1]);
+    // Both into the water is nobody's point.
+    plop.phase = PLOP_FIGHT; plop.frog[0].x = -200; plop.frog[1].x = 200;
+    for (int i = 0; i < 60*2; i++) plop_input(none, false, dt);
+    CHECK(plop.over && plop.winner == -1 && plop.wins[0] == 1 && !plop.wins[1]);
+    // The menu: both flippers are the players' own here, START opens it, and the frogs stand still.
+    const char *old = helper;
+    helper = "/nonexistent";
+    settings_input(none, dt);
+    for (int i = 0; i < 180; i++) settings_input(both, dt);
+    CHECK(!settings_open());
+    settings_input(none, dt); settings_input(start, dt);
+    CHECK(settings_open() && menu.focus == PLOP_GAME);
+    double t = plop.t;
+    for (int i = 0; i < 60; i++) plop_input(both, true, dt);
+    CHECK(plop.t == t);
+    while (job.kind) { job_poll(); SDL_Delay(1); }
+    helper = old;
+    memset(&menu, 0, sizeof menu);
+    // Matches between robots end, are fair, and the better one wins; the rivals get harder.
+    int first = 0, rounds[2] = { 0, 0 };
+    double longest = 0;
+    for (int m = 0; m < 60; m++) {
+        plop.players = 2; start_plop(); plop.seed = (unsigned)m*977;
+        for (int i = 0; i < 60*900 && plop.state == PLAYING; i++) {
+            bool b[PAD_COUNT] = { false };
+            if (plop.phase == PLOP_FIGHT) { b[PAD_LEFT] = plop_robot(0, .6, dt); b[PAD_RIGHT] = plop_robot(1, .6, dt); longest = fmax(longest, plop.t); }
+            plop_input(b, false, dt);
+            for (int k = 0; k < 2; k++) CHECK(isfinite(plop.frog[k].x) && isfinite(plop.frog[k].vy) && plop.r >= 0);
+        }
+        CHECK(play_state() == OVER && SDL_max(plop.wins[0], plop.wins[1]) == 5 && !plop.record);
+        first += plop.wins[0] == 5; rounds[0] += plop.wins[0]; rounds[1] += plop.wins[1];
+    }
+    printf("plop: left wins %d of 60, rounds %d to %d, longest round %.0f s; a middling player beats", first, rounds[0], rounds[1], longest);
+    CHECK(first > 15 && first < 45 && longest < 70);
+    int beaten[8] = { 0 };
+    for (int r = 0; r < PLOP_RIVALS; r++) {
+        for (int m = 0; m < 40; m++) {
+            plop.players = 1; start_plop(); plop.seed = (unsigned)m*733; plop.rival = r;
+            for (int i = 0; i < 60*900 && plop.state == PLAYING && plop.phase != PLOP_NEXT; i++) {
+                bool b[PAD_COUNT] = { [PAD_RIGHT] = plop.phase == PLOP_FIGHT && plop_robot(0, .5, dt) };
+                plop_input(b, false, dt);
+            }
+            beaten[r] += plop.rival > r;
+        }
+        printf(" %s %d%%", rivals[r].name, beaten[r]*100/40);
+    }
+    printf("\n");
+    CHECK(beaten[0] >= 32 && beaten[0] > beaten[PLOP_RIVALS-1] && beaten[PLOP_RIVALS-1] >= 2);
+    // Beating the last one makes a champion and a record; nobody there ends it all.
+    plop.hi = 0; plop.players = 1; start_plop(); plop.rival = PLOP_RIVALS-1; plop.wins[0] = 2;
+    plop.phase = PLOP_FIGHT; plop.frog[1].x = 200;
+    for (int i = 0; i < 60*4; i++) plop_input(none, false, dt);
+    CHECK(play_state() == OVER && plop.hi == PLOP_RIVALS && plop.record);
+    plop.players = 2; start_plop();
+    for (int i = 0; i < 60*(DESERTED+2); i++) plop_input(none, false, dt);
+    CHECK(play_state() == ATTRACT);
+    plop.hi = 0; plop.players = 1; plop_title();
+    app = VOID_GAME;
+    return true;
+#undef CHECK
+}
+
 // Lets the robot drive the laps everywhere, then checks the rules around it.
 static bool race_test(void) {
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr,"race_test:%d: %s\n",__LINE__,#condition); return false; } } while (0)
@@ -2166,7 +2423,7 @@ static bool race_test(void) {
         // A sign flies off, a tree does not.
         if (track != MONACO) for (int want = 0; want < 2; want++) {
             int id = 60;
-            while (id < road.pieces && (want ? road.object[id][1] < PINE || road.object[id][1] > OAK :
+            while (id < road.pieces && (want ? road.object[id][1] < PINE || road.object[id][1] > PALM :
                    road.object[id][1] != BOARD && road.object[id][1] != SIGN_LEFT)) id++;
             CHECK(id < road.pieces);
             start_race();
@@ -2187,9 +2444,7 @@ static bool race_test(void) {
     app = VOID_GAME;
     game.state = ATTRACT;
     open_settings();
-    CHECK(menu.items[0].act == DO_GAMES && !strcmp(menu.items[0].value, "VOID"));
-    act(&menu.items[0]);
-    CHECK(menu.screen == MENU_GAMES && menu.focus == VOID_GAME && menu.count == GAMES+1);
+    CHECK(menu.screen == MENU_GAMES && menu.focus == VOID_GAME && menu.count == GAMES+2);
     act(&menu.items[RACE_GAME]);
     CHECK(app == RACE_GAME && !settings_open() && play_state() == ATTRACT);
     const bool none[PAD_COUNT] = { false }, start[PAD_COUNT] = { [PAD_START] = true }, right[PAD_COUNT] = { [PAD_RIGHT] = true };
@@ -2204,13 +2459,13 @@ static bool race_test(void) {
     CHECK(!settings_open());                               // START is the throttle
     for (int i = 0; i < 110; i++) settings_input(both, .01);
     CHECK(settings_open() && settings_pause(.01));
-    act(&menu.items[2]);
     CHECK(menu.screen == MENU_GAMES && menu.focus == RACE_GAME);
     act(&menu.items[COMB_GAME]);                         // a running race asks first
     CHECK(menu.screen == MENU_CONFIRM && app == RACE_GAME && menu.items[1].arg == COMB_GAME);
     act(&menu.items[0]);
-    act(&(Item){ .act = DO_CLOSE });
-    CHECK(settings_pause(RESUME_TIME/2) && play_state() == PLAYING);
+    CHECK(menu.screen == MENU_GAMES);
+    act(&menu.items[menu.focus]);                          // the running game goes on
+    CHECK(!settings_open() && settings_pause(RESUME_TIME/2) && play_state() == PLAYING);
     settings_pause(RESUME_TIME);
     for (int i = 0; i < DESERTED*100+200; i++) race_input(none, false, .01);
     CHECK(play_state() == ATTRACT);
@@ -2268,7 +2523,7 @@ static bool settings_test(void) {
     CHECK(menu.screen == MENU_RESULT && !strcmp(menu.result, "Wrong password"));
     memset(&menu, 0, sizeof menu);
 
-    // Mid-game START or the gear opens the menu; the game stands still until
+    // Mid-game START or the three bars open the menu; the game stands still until
     // it is closed and the countdown is over.
     const char *old = helper;
     helper = "/nonexistent";
@@ -2300,12 +2555,17 @@ static bool settings_test(void) {
     // Leaving the game asks first and keeps a new high score.
     game.score = 500; game.hi = 100;
     open_settings();
-    CHECK(menu.items[0].act == DO_CLOSE && menu.items[1].act == DO_ASK && menu.items[1].arg == DO_LEAVE);
-    act(&menu.items[1]);
+    CHECK(menu.items[GAMES].act == DO_MAIN && menu.items[GAMES+1].act == DO_CLOSE);
+    act(&menu.items[GAMES]);
+    CHECK(menu.screen == MENU_MAIN && menu.items[0].act == DO_ASK && menu.items[0].arg == DO_LEAVE);
+    settings_input(none, .01); settings_input(fire, .01);
+    CHECK(menu.screen == MENU_GAMES);                      // LAUNCH goes back one screen
+    act(&menu.items[GAMES]);
+    act(&menu.items[0]);
     CHECK(menu.screen == MENU_CONFIRM && menu.items[menu.focus].act == DO_MAIN);
     act(&menu.items[0]);
     CHECK(menu.screen == MENU_MAIN && game.state == PLAYING);
-    act(&menu.items[1]);
+    act(&menu.items[0]);
     act(&menu.items[1]);
     CHECK(!settings_open() && game.state == ATTRACT && !live && game.hi == 500 && !settings_pause(.01));
     act(&(Item){ .act = DO_RESET });
@@ -2329,7 +2589,7 @@ static bool settings_test(void) {
 // stuck or the simulation produces nonsense.
 static int selftest(void) {
     const double strengths[] = { 0.55, 0.7, 0.85, 1.0, 0.6, 0.95, 0.75, 0.65 };
-    int failures = !rules_test() + !leak_test() + !settings_test() + !race_test() + !comb_test() + !floe_test() + !abyss_test() + !glim_test() + !ket_test();
+    int failures = !rules_test() + !leak_test() + !settings_test() + !race_test() + !comb_test() + !floe_test() + !abyss_test() + !glim_test() + !ket_test() + !tump_test() + !mag_test() + !plop_test();
     for (int g = 0; g < 8; g++) {
         start_game();
         int stuck = 0, max_stuck = 0, launches = 0;
@@ -2365,6 +2625,9 @@ static int screenshot(const char *path) {
     if (app == ABYSS_GAME) demo_abyss();
     if (app == GLIM_GAME) demo_glim();
     if (app == KETTLE_GAME) demo_ket();
+    if (app == TUMP_GAME) demo_tump();
+    if (app == MAGPIE_GAME) demo_mag();
+    if (app == PLOP_GAME) demo_plop();
     if (fat()) render_fat(); else render(0);
     to_pixels(px);
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(px, W, H, 32, W * 4, SDL_PIXELFORMAT_ARGB8888);
@@ -2445,6 +2708,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--abyss")) wanted = app = ABYSS_GAME;
         else if (!strcmp(argv[i], "--glim")) wanted = app = GLIM_GAME;
         else if (!strcmp(argv[i], "--kettle")) wanted = app = KETTLE_GAME;
+        else if (!strcmp(argv[i], "--tump")) wanted = app = TUMP_GAME;
+        else if (!strcmp(argv[i], "--magpie")) wanted = app = MAGPIE_GAME;
+        else if (!strcmp(argv[i], "--plop")) wanted = app = PLOP_GAME;
         else if (!strcmp(argv[i], "--selftest")) { persist_hi = false; return selftest(); }
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { persist_hi = false; return screenshot(argv[i + 1]); }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
@@ -2454,7 +2720,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--settings") && i + 1 < argc) { helper = argv[++i]; has_menu = true; }
         else if (!strcmp(argv[i], "--rotate") && i + 1 < argc) rotate = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
-        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--fullscreen] [--rotate 0|90|180|270] [--scale N] [--sound] [--gpio] [--state-file PATH] [--settings PATH] [--race | --comb | --floe | --abyss | --glim | --kettle | --tump | --magpie | --plop] | --selftest | --screenshot out.bmp\n", argv[0]); return 2; }
     }
     if (scale < 1) scale = 1;
     bool sideways = rotate == 90 || rotate == 270;
@@ -2502,6 +2768,9 @@ int main(int argc, char **argv) {
     load_abyss();
     load_glim();
     load_ket();
+    load_tump();
+    load_mag();
+    load_plop();
     if (wanted >= 0) app = wanted;
     take_shots();
     SDL_Joystick *joy = NULL;
@@ -2594,6 +2863,9 @@ int main(int argc, char **argv) {
         if (app == ABYSS_GAME) aby_input(b, in_menu || paused, dt);
         if (app == GLIM_GAME) glim_input(b, in_menu || paused, dt);
         if (app == KETTLE_GAME) ket_input(b, in_menu || paused, dt);
+        if (app == TUMP_GAME) tump_input(b, in_menu || paused, dt);
+        if (app == MAGPIE_GAME) mag_input(b, in_menu || paused, dt);
+        if (app == PLOP_GAME) plop_input(b, in_menu || paused, dt);
         for (int i = 0; fat() && i < PAD_COUNT; i++) b[i] = false;   // VOID rests meanwhile
         if (b[PAD_START] && !pad_prev[PAD_START]) press_start();
         memcpy(pad_prev, b, sizeof b);

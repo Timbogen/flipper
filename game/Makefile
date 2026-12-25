@@ -9,7 +9,7 @@ endif
 PKG_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKGS))
 PKG_LIBS := $(shell $(PKG_CONFIG) --libs $(PKGS))
 
-flipper: flipper.c display.h settings.h racer.h circuits.h comb.h floe.h abyss.h glim.h kettle.h games.h
+flipper: flipper.c display.h settings.h racer.h circuits.h comb.h floe.h abyss.h glim.h kettle.h tump.h questions.h magpie.h plop.h games.h
 	$(CC) $(CFLAGS) $(PKG_CFLAGS) -o $@ $< $(PKG_LIBS) -lm
 
 test: flipper

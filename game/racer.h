@@ -49,7 +49,7 @@ typedef struct {
     Height heights[16];                  // metres at places along the lap, in driving order from the start
     Spot tunnel[2], sea[2];              // from, to
 } Circuit;
-enum { SPA, HOCKENHEIM, MONACO, MONZA, CIRCUITS };
+enum { SPA, HOCKENHEIM, MONACO, MONZA, SUZUKA, SILVERSTONE, INTERLAGOS, SPIELBERG, POLARIS, VULCANO, CIRCUITS };
 static const Circuit circuits[CIRCUITS] = {
     { "SPA", "FRANCORCHAMPS", spa_line, SDL_arraysize(spa_line), {0,0}, 6.5,
       { {-115,206,"LA SOURCE"}, {376,-182,"EAU ROUGE"}, {485,-288,"RAIDILLON"}, {889,-1413,"LES COMBES"}, {852,-1604,"MALMEDY"},
@@ -74,6 +74,36 @@ static const Circuit circuits[CIRCUITS] = {
       { {82,616,"RETTIFILO"}, {145,1087,"CURVA GRANDE"}, {798,1246,"ROGGIA"}, {1170,1351,"LESMO 1"}, {1214,1050,"LESMO 2"},
         {362,398,"ASCARI"}, {164,-769,"PARABOLICA"} },
       { {0,0,0}, {69,810,1}, {424,1212,5}, {915,1306,8}, {1202,1218,7}, {813,805,-2}, {476,511,-3}, {356,302,2}, {196,-696,0} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "SUZUKA", "JAPAN", suzuka_line, SDL_arraysize(suzuka_line), {0,0}, 6.0,
+      { {229,-486,"FIRST CURVE"}, {-54,-279,"S CURVES"}, {-283,-80,"S CURVES"}, {-280,129,"DUNLOP"}, {-861,-17,"DEGNER"},
+        {-889,425,"HAIRPIN"}, {-1668,522,"SPOON"}, {-840,58,"130 R"}, {-486,284,"CHICANE"} },
+      { {0,0,0}, {229,-486,-12}, {-112,-144,8}, {-280,129,28}, {-703,-10,30}, {-889,425,12}, {-1668,522,16}, {-840,58,22}, {-486,284,10} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "SILVERSTONE", "ENGLAND", silverstone_line, SDL_arraysize(silverstone_line), {0,0}, 6.8,
+      { {256,-1,"COPSE"}, {360,-511,"MAGGOTTS"}, {413,-891,"BECKETTS"}, {-220,-1677,"STOWE"}, {-460,-1362,"VALE"}, {-611,-1258,"CLUB"},
+        {-291,-837,"ABBEY"}, {149,-700,"VILLAGE"}, {208,-820,"THE LOOP"}, {-312,-204,"BROOKLANDS"}, {-340,-319,"LUFFIELD"} },
+      { {0,0,0}, {413,-891,4}, {-220,-1677,-4}, {-611,-1258,-2}, {149,-700,3}, {-312,-204,1} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "INTERLAGOS", "SAO PAULO", interlagos_line, SDL_arraysize(interlagos_line), {0,0}, 6.3,
+      { {103,-296,"SENNA S"}, {347,-274,"CURVA DO SOL"}, {593,454,"DESCIDA"}, {157,162,"FERRADURA"}, {8,357,"LARANJA"}, {88,329,"PINHEIRINHO"},
+        {49,591,"BICO DE PATO"}, {158,498,"MERGULHO"}, {385,700,"JUNCAO"} },
+      { {0,0,0}, {185,-245,-16}, {593,454,-32}, {157,162,-12}, {88,329,-20}, {49,591,-24}, {385,700,-38}, {19,642,-18} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "SPIELBERG", "AUSTRIA", spielberg_line, SDL_arraysize(spielberg_line), {0,0}, 6.3,
+      { {-318,-79,"FIRST CORNER"}, {-835,686,"REMUS"}, {-41,623,"SCHLOSSGOLD"}, {-474,480,"DOUBLE LEFT"}, {-382,236,"DOUBLE LEFT"},
+        {343,344,"RINDT"}, {417,151,"LAST CORNER"} },
+      { {0,0,0}, {-318,-79,9}, {-835,686,58}, {-41,623,30}, {-474,480,12}, {-382,236,8}, {343,344,-3}, {417,151,-5} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "POLARIS", "FAR NORTH", polaris_line, SDL_arraysize(polaris_line), {0,0}, 6.4,
+      { {300,760,"ICE BEND"}, {740,480,"FROZEN LAKE"}, {1400,480,"REINDEER"}, {1240,80,"SNOWDRIFT"}, {780,-40,"THE CREVASSE"},
+        {700,-520,"NORTH POINT"}, {385,-190,"THE IGLOO"}, {200,-520,"HUSKY"} },
+      { {0,0,0}, {300,760,14}, {740,480,4}, {1180,540,20}, {1240,80,34}, {780,-40,18}, {700,-520,4}, {385,-190,10}, {200,-520,6} },
+      {{0,0},{0,0}}, {{0,0},{0,0}} },
+    { "VULCANO", "BLACK ISLAND", vulcano_line, SDL_arraysize(vulcano_line), {0,0}, 6.2,
+      { {860,110,"ASH BEND"}, {700,500,"THE CRATER"}, {490,390,"SULPHUR"}, {300,480,"LAVA S"}, {785,995,"FIRE HAIRPIN"},
+        {-140,860,"THE CONE"}, {90,505,"EMBER"}, {-390,120,"SMOKE"} },
+      { {0,0,0}, {860,110,10}, {700,500,30}, {300,480,44}, {785,995,66}, {180,1080,48}, {-140,860,34}, {90,505,20}, {-390,120,4} },
       {{0,0},{0,0}}, {{0,0},{0,0}} },
 };
 
@@ -221,7 +251,8 @@ static void load_circuit(int which) {
         } else if (i < 45 || i > n-25) o = i%5 == 0 ? (side || i%2 ? STAND : BOARD) : NOTHING;
         else if (which == HOCKENHEIM && road.x[i] < 420 && road.y[i] < 130) o = i%5 == side ? (r%4 ? STAND : BOARD) : NOTHING;
         else if (i%31 == 9*side) o = BOARD;
-        else if (r%100 < 62) o = which == SPA ? PINE : (r>>8)%4 ? OAK : PINE;
+        else if (r%100 < (which == SILVERSTONE ? 26 : which == VULCANO ? 20 : 62))
+            o = which == SPA || which == POLARIS || which == SPIELBERG ? PINE : which == VULCANO ? PALM : which == INTERLAGOS && r>>9 & 1 ? PALM : (r>>8)%4 ? OAK : PINE;
         road.object[i][side] = (uint8_t)o;
     }
     road.minx = road.miny = 1e9; road.maxx = road.maxy = -1e9;
@@ -795,7 +826,9 @@ static void upright(double xa, double ta, double ba, double xb, double tb, doubl
 
 static void paint_sky(void) {
     static const uint8_t skies[CIRCUITS][5] = {
-        { SKY1, SKY1, SKY2, SKY2, SKY3 }, { BLUE, SKY1, SKY1, SKY2, SKY3 }, { BLUE, SKY1, SKY2, SKY3, CREAM }, { SKY1, SKY2, SKY3, CREAM, CREAM } };
+        { SKY1, SKY1, SKY2, SKY2, SKY3 }, { BLUE, SKY1, SKY1, SKY2, SKY3 }, { BLUE, SKY1, SKY2, SKY3, CREAM }, { SKY1, SKY2, SKY3, CREAM, CREAM },
+        { SKY1, SKY2, SKY3, CREAM, SALMON }, { SKY2, SKY2, SKY3, SKY3, STONE }, { BLUE, SKY1, SKY2, CREAM, SAND }, { BLUE, BLUE, SKY1, SKY2, SKY3 },
+        { BLACK, NAVY, NAVY, NAVY, BLUE }, { TAR, SHADE, SHADE, ROOF, ORANGE } };
     static const uint8_t bayer[4][4] = { {0,8,2,10}, {12,4,14,6}, {3,11,1,9}, {15,7,13,5} };
     if (sky_of == road.circuit) return;
     sky_of = road.circuit;
@@ -805,6 +838,14 @@ static void paint_sky(void) {
         int k = (int)t;
         for (int x = 0; x < RW; x++) sky_art[y][x] = tone[k+((t-k)*16 > bayer[y&3][x&3])];
     }
+    // Stars and northern lights over the polar night.
+    if (road.circuit == POLARIS) for (int x = 0; x < RW; x++) {
+        if (x%3 == 0) sky_art[SKY_Y+(int)(noise((unsigned)x)%90)][x] = STONE;
+        for (int k = 0; k < 2; k++) {
+            int y0 = 66+k*24+(int)(11*sin(x*.03+k*2)+5*sin(x*.081)), tall = 26+(int)(9*sin(x*.07+k));
+            for (int v = 0; v < tall; v++) if (bayer[(y0+v)&3][x&3] < 15*(1-(double)v/tall)) sky_art[y0+v][x] = v < 4 ? k ? CYAN : LIME : k ? SKY1 : GRASS1;
+        }
+    }
 }
 static void backdrop(double heading) {
     paint_sky();
@@ -812,9 +853,9 @@ static void backdrop(double heading) {
     for (int x = 0; x < RW; x++) {
         double a = (x-RW/2)/FOCAL-heading;
         double cloud = sin(3*a)+sin(7*a+1)+.6*sin(17*a+2);
-        if (cloud > .7) {
+        if (cloud > .7 && road.circuit != POLARIS) {
             int h = (int)((cloud-.7)*8), base = 100+(int)(10*sin(2*a));
-            for (int y = base-h; y < base+h/3; y++) rb[y][x] = y > base-1 ? SKY3 : WHITE;
+            for (int y = base-h; y < base+h/3; y++) rb[y][x] = road.circuit == VULCANO ? y > base-1 ? TAR : DARK : y > base-1 ? SKY3 : WHITE;
         }
         double far, near;
         int c1, c2, block = (int)floor((a+20)*24);
@@ -823,10 +864,20 @@ static void backdrop(double heading) {
             near = 6+noise((unsigned)block)%22;
         } else if (road.circuit == SPA) {
             far = 22+9*sin(3*a)+5*sin(7*a+2); near = 9+4*sin(5*a+1)+2*fabs(sin(60*a)); c1 = HILL; c2 = PINEGREEN;
+        } else if (road.circuit == SPIELBERG || road.circuit == POLARIS) {
+            far = 34+14*sin(3*a+1)+9*fabs(sin(8*a))+4*sin(19*a); near = 10+4*sin(5*a)+3*fabs(sin(45*a));
+            c1 = road.circuit == POLARIS ? SKY2 : HILL; c2 = road.circuit == POLARIS ? STONE : PINEGREEN;
+        } else if (road.circuit == VULCANO) {
+            // The mountain itself, with a glowing top, in one direction only.
+            double off = remainder(a-1, 2*PI);
+            far = fmax(12+5*sin(6*a), 78-fabs(off)*120); if (fabs(off) < .1) far = 66-3*sin(60*a);
+            near = 7+4*fabs(sin(31*a)); c1 = SHADE; c2 = TAR;
         } else {
             far = 9+3*sin(4*a); near = 6+2*fabs(sin(40*a))+2*fabs(sin(23*a)); c1 = HILL; c2 = PINEGREEN;
         }
         for (int y = HORIZON-(int)far; y < HORIZON; y++) rb[y][x] = (uint8_t)c1;
+        if (road.circuit == SPIELBERG || road.circuit == POLARIS) for (int y = HORIZON-(int)far; y < HORIZON-(int)far*2/3; y++) rb[y][x] = WHITE;
+        if (road.circuit == VULCANO && far > 50) for (int y = HORIZON-(int)far; y < HORIZON-(int)far+4+(int)(noise((unsigned)(x/3))%18); y++) rb[y][x] = (y+x)%3 ? ORANGE : YELLOW;
         for (int y = HORIZON-(int)near; y < HORIZON; y++)
             rb[y][x] = (uint8_t)(road.circuit != MONACO ? c2 : (y%4 == 1 && x%3 == 1) ? NAVY : noise((unsigned)block+9)%3 ? CREAM : SALMON);
     }
@@ -844,9 +895,12 @@ static void ground_row(const Edge *n, const Edge *f, int y, int id, double half)
         if (road.sea[id]) left = noise((unsigned)(y*7+id))%5 ? BLUE : SKY1;
         if (road.tunnel[id]) left = right = DARK;
     } else {
-        left = right = odd ? GRASS1 : GRASS2;
-        if (sharp && bend > 0) right = odd ? SAND : CREAM;
-        if (sharp && bend < 0) left = odd ? SAND : CREAM;
+        static const uint8_t snow[2] = { SKY3, WHITE }, ash[2] = { DARK, TAR };
+        left = right = road.circuit == POLARIS ? snow[odd] : road.circuit == VULCANO ? ash[odd] : odd ? GRASS1 : GRASS2;
+        if (road.circuit == VULCANO && id/4%5 == 0) { int hot = noise((unsigned)(y*5+id))%4 ? ORANGE : YELLOW; if (id/20%2) left = hot; else right = hot; }      // streams of lava
+        int trap = road.circuit == POLARIS ? odd ? SKY2 : SKY1 : road.circuit == VULCANO ? odd ? BROWN : ROOF : odd ? SAND : CREAM;
+        if (sharp && bend > 0) right = trap;
+        if (sharp && bend < 0) left = trap;
     }
     int l = (int)lround(x-half*sc), r = (int)lround(x+half*sc);
     span(0, l, y, left); span(r, RW, y, right);
@@ -896,7 +950,7 @@ static void draw_road(void) {
         e[i].y = HORIZON+(cam_y-road.height[id])*e[i].sc;
     }
     clip0 = SKY_Y; clip1 = DASH_Y;
-    box(0, HORIZON, RW, DASH_Y, road.circuit == MONACO ? GREY : GRASS2);
+    box(0, HORIZON, RW, DASH_Y, road.circuit == MONACO ? GREY : road.circuit == POLARIS ? SKY3 : road.circuit == VULCANO ? TAR : GRASS2);
     int top = DASH_Y;
     for (int i = 0; i < VIEW; i++) {
         e[i].clip = top;
